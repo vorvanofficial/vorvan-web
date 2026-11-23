@@ -33,7 +33,9 @@ import {
   buildVerifiedLegalWhatsAppUrl,
   calculateInvoiceTotals,
   compressPaymentProofImage,
+  formatCurrency,
   formatIDRCurrency,
+  formatIdrEquivalent,
   formatLegalTimestampWIB,
   isCodShippingMethod,
   loadCodAgreedMap,
@@ -55,6 +57,8 @@ import {
   downloadOfficialPdfInvoice,
 } from '../utils/officialInvoicePdf';
 import { OfficialPdfInvoiceModal } from './OfficialPdfInvoiceModal';
+import { getTranslation, SupportedLocale } from '../i18n/translations';
+import { FxRates } from '../utils/fxRates';
 
 interface AuthorizedPaymentChannel {
   id:
@@ -460,6 +464,8 @@ interface PrivateInvoiceViewProps {
   isDirectLink?: boolean;
   customOrders?: CustomAdminOrder[];
   settings?: VorvanSiteSettings;
+  locale?: SupportedLocale;
+  fxRates?: FxRates;
   onBackToCatalog: () => void;
   onSelectInvoiceId: (id: string) => void;
   onOpenOrderTracking: (trackingOrInvoiceId: string) => void;
@@ -481,6 +487,8 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
   isDirectLink = false,
   customOrders,
   settings,
+  locale = 'ID',
+  fxRates,
   onBackToCatalog,
   onSelectInvoiceId,
   onOpenOrderTracking,
@@ -488,6 +496,12 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
   onAgreeCodTerms,
 }) => {
   const activeSettings = settings || loadVorvanSettings();
+  const t = getTranslation(locale).invoice;
+  const isForeign = locale !== 'ID';
+  const fmtPrimary = (idr: number) =>
+    locale === 'ID'
+      ? formatIDRCurrency(idr)
+      : formatCurrency(idr, locale, fxRates);
 
   const [customIdInput, setCustomIdInput] = useState<string>(
     invoiceId || smartOrder?.invoiceId || ''
@@ -582,7 +596,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
         setSubmittedInvoiceId((prev) => (prev === '' ? prev : ''));
         setIsUnlocked((prev) => (!prev ? prev : false));
         setInputError(
-          `Dokumen tagihan untuk kode "${targetCode.toUpperCase()}" tidak ditemukan. Demi privasi pelanggan VORVAN, hanya dokumen dengan tautan atau Kode Private Invoice resmi yang valid yang dapat dibuka.`
+          `${t.notFoundPrefix}${targetCode.toUpperCase()}${t.notFoundSuffix}`
         );
       }
     } else if (routeCodeChanged) {
@@ -590,7 +604,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
       setInputError(null);
       setIsUnlocked(false);
     }
-  }, [invoiceId, smartOrder, customOrders, isDirectLink]);
+  }, [invoiceId, smartOrder, customOrders, isDirectLink, t.notFoundPrefix, t.notFoundSuffix]);
 
   useEffect(() => {
     setPaypalImgFailed(false);
@@ -720,16 +734,14 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
     e.preventDefault();
     const cleaned = customIdInput.trim().toUpperCase();
     if (!cleaned) {
-      setInputError('Mohon masukkan Kode Tagihan Privat Anda terlebih dahulu.');
+      setInputError(t.emptyCodeError);
       return;
     }
     const found = lookupPrivateInvoice(cleaned, customOrders, smartOrder);
     if (!found) {
       setSubmittedInvoiceId('');
       setIsUnlocked(false);
-      setInputError(
-        `Dokumen tagihan untuk kode "${cleaned}" tidak ditemukan. Demi privasi pelanggan VORVAN, hanya dokumen dengan Kode Private Invoice resmi yang valid yang dapat dibuka.`
-      );
+      setInputError(`${t.notFoundPrefix}${cleaned}${t.notFoundSuffix}`);
       return;
     }
     setInputError(null);
@@ -805,10 +817,10 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
 
   const paymentMethodLabel =
     effectivePaymentTab === 'bank_transfer'
-      ? 'Transfer Bank Resmi (Mandiri / BNI / BRI)'
+      ? t.methodLabelBank
       : effectivePaymentTab === 'cod_hand_delivery'
-      ? 'COD / Private Hand-Delivery'
-      : 'International Payment (PayPal / SWIFT)';
+      ? t.methodLabelCod
+      : t.methodLabelIntl;
 
   const perfumeSummaryDesc = baseInvoice.items
     .map((item) => `${item.house} — ${item.fragranceName} (${item.volume})`)
@@ -888,14 +900,19 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
     }
   };
 
+  const formattedConfirmationGrandTotal = isForeign
+    ? `${fmtPrimary(totals.grandTotalIDR)} ${formatIdrEquivalent(totals.grandTotalIDR)}`
+    : formatIDRCurrency(totals.grandTotalIDR);
+
   const confirmationMessage = buildVerifiedLegalWhatsAppMessage({
     docNo: baseInvoice.invoiceId,
     clientName: baseInvoice.buyerName,
     perfumeDesc: perfumeSummaryDesc,
-    grandTotal: formatIDRCurrency(totals.grandTotalIDR),
+    grandTotal: formattedConfirmationGrandTotal,
     paymentMethodLabel,
     agreedTimestamp: effectiveTimestamp,
     paymentProofUploadedAt: paymentProofUploadedAt || undefined,
+    locale,
   });
 
   const whatsappConfirmUrl = buildVerifiedLegalWhatsAppUrl(
@@ -903,10 +920,11 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
       docNo: baseInvoice.invoiceId,
       clientName: baseInvoice.buyerName,
       perfumeDesc: perfumeSummaryDesc,
-      grandTotal: formatIDRCurrency(totals.grandTotalIDR),
+      grandTotal: formattedConfirmationGrandTotal,
       paymentMethodLabel,
       agreedTimestamp: effectiveTimestamp,
       paymentProofUploadedAt: paymentProofUploadedAt || undefined,
+      locale,
     },
     normalizedWa
   );
@@ -936,6 +954,8 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
         activeSettings.conciergeEmail || 'vorvanlifestyle@gmail.com',
       hasProofUploaded: hasProof || (isCodOrder && isPdfDownloadUnlocked),
       agreedTimestamp: verifiedAgreedAt,
+      locale,
+      fxRates,
     });
     setPdfPreviewData(data);
     setIsGeneratingPdf(true);
@@ -943,12 +963,10 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
     try {
       await downloadOfficialPdfInvoice(data);
       setPdfStatusMsg(
-        `✓ File PDF resmi "${data.filename}" berhasil diunduh ke perangkat Anda.`
+        `${t.pdfDownloadingSuccessPrefix} "${data.filename}" — READY.`
       );
     } catch {
-      setPdfStatusMsg(
-        'Preview dokumen terbuka — klik "Unduh PDF Lagi" jika perangkat Anda meminta konfirmasi ulang.'
-      );
+      setPdfStatusMsg(t.pdfDownloadingFallback);
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -967,12 +985,12 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
           className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-zinc-400 hover:text-[#F5E6B8] transition-colors cursor-pointer self-start"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Katalog Utama</span>
+          <span>{t.backToCatalog}</span>
         </button>
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#14131B] border border-[#D4AF37]/35 text-[11px] font-brand tracking-[0.18em] uppercase text-[#E5C87E]">
           <ShieldCheck className="w-3.5 h-3.5 text-[#E5C87E]" />
-          <span>VORVAN ENCRYPTED PRIVATE SETTLEMENT</span>
+          <span>{t.securityBadge}</span>
         </div>
       </div>
 
@@ -986,17 +1004,16 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
             <div className="space-y-1">
               <div className="flex items-center gap-2 font-brand text-[10px] sm:text-xs uppercase tracking-[0.22em] text-[#E5C87E]">
                 <Lock className="w-3.5 h-3.5 text-[#E5C87E]" />
-                <span>AKSES DOKUMEN TAGIHAN PRIVAT VORVAN</span>
+                <span>{t.gateKicker}</span>
               </div>
               <h1
                 id="private-invoice-heading"
                 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white"
               >
-                Masukkan Kode Private Invoice Anda
+                {t.gateHeading}
               </h1>
               <p className="text-xs sm:text-sm text-zinc-300">
-                Ketik kode tagihan resmi yang diterbitkan oleh Concierge VORVAN untuk
-                membuka rincian pesanan &amp; instruksi pembayaran.
+                {t.gateSubtext}
               </p>
             </div>
 
@@ -1012,9 +1029,9 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     setCustomIdInput(e.target.value);
                     if (inputError) setInputError(null);
                   }}
-                  placeholder="Ketik Kode Invoice (mis. INV-VRV-...)"
+                  placeholder={t.gatePlaceholder}
                   className="w-full px-4 pr-9 py-3 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/40 focus:border-[#F5E6B8] text-xs sm:text-sm font-mono-tabular uppercase text-white placeholder:text-zinc-600 outline-none"
-                  aria-label="Masukkan nomor Private Invoice"
+                  aria-label={t.gateHeading}
                   data-testid="invoice-code-input"
                 />
                 {customIdInput && (
@@ -1024,7 +1041,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                       setCustomIdInput('');
                       setInputError(null);
                     }}
-                    aria-label="Bersihkan kode invoice"
+                    aria-label="Clear invoice code"
                     data-testid="invoice-clear-input-btn"
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-zinc-400 hover:text-white cursor-pointer"
                   >
@@ -1037,7 +1054,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 className="px-6 py-3 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-xs font-bold uppercase tracking-[0.18em] cursor-pointer whitespace-nowrap shrink-0"
                 data-testid="open-invoice-submit-btn"
               >
-                BUKA TAGIHAN
+                {t.gateSubmitBtn}
               </button>
             </form>
           </div>
@@ -1056,7 +1073,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
         data-testid="invoice-payment-marquee"
       >
         <p className="font-brand text-[10px] uppercase tracking-[0.26em] text-[#D8BE82] text-center mb-3.5 font-semibold">
-          AUTHORIZED PAYMENT &amp; SETTLEMENT CHANNELS
+          {t.marqueeTitle}
         </p>
         <div className="relative w-full overflow-hidden">
           <div className="animate-marquee flex items-center gap-5 sm:gap-7 px-4">
@@ -1090,14 +1107,12 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
             <FileText className="w-6 h-6 text-[#E5C87E]" />
           </div>
           <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white">
-            Dokumen Tagihan Terkunci demi Privasi Klien
+            {t.lockedTitle}
           </h2>
           <p className="text-xs sm:text-sm text-zinc-400 max-w-xl mx-auto leading-relaxed">
-            Demi menjaga kerahasiaan data transaksi kolektor VORVAN, rincian
-            tagihan hanya ditampilkan setelah Anda memasukkan Kode Tagihan
-            Privat di atas dan menekan tombol{' '}
-            <strong className="text-[#F5E6B8]">BUKA TAGIHAN</strong>, atau
-            melalui tautan khusus yang dikirimkan oleh Concierge kami.
+            {t.lockedDescBefore}{' '}
+            <strong className="text-[#F5E6B8]">{t.gateSubmitBtn}</strong>
+            {t.lockedDescAfter}
           </p>
         </div>
       ) : (
@@ -1112,25 +1127,36 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
               <div className="flex items-center gap-2 text-[11px] sm:text-xs text-[#E5C87E] uppercase tracking-[0.2em]">
                 <FileText className="w-4 h-4 text-[#E5C87E] shrink-0" />
                 <span className="whitespace-nowrap">
-                  VORVAN PRIVATE CLIENT INVOICE
+                  {t.dossierKicker}
                 </span>
               </div>
               <h2
                 id="private-invoice-heading"
                 className="mt-2 font-serif-luxury text-2xl sm:text-3xl md:text-4xl font-semibold text-white leading-tight flex flex-wrap items-baseline gap-x-2 gap-y-1"
               >
-                <span className="whitespace-nowrap">Tagihan Privat</span>
+                <span className="whitespace-nowrap">{t.privateInvoicePrefix}</span>
                 <span className="whitespace-nowrap text-[#F5E6B8]">
                   #{baseInvoice.invoiceId}
                 </span>
               </h2>
               <div className="mt-2 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-2.5 gap-y-1 text-xs text-zinc-300">
                 <span className="whitespace-nowrap">
-                  Diterbitkan pada {baseInvoice.createdAt}
+                  {t.issuedAtPrefix} {baseInvoice.createdAt}
                 </span>
                 <span className="hidden sm:inline text-[#D4AF37]/60">·</span>
                 <span className="whitespace-nowrap">
-                  Berlaku hingga {baseInvoice.expiresAt}
+                  {t.validUntilPrefix}{' '}
+                  {locale !== 'ID' &&
+                  (!baseInvoice.expiresAt ||
+                    baseInvoice.expiresAt === '24 Jam Sejak Diterbitkan')
+                    ? locale === 'EN'
+                      ? '24 Hours from Issuance'
+                      : locale === 'FR'
+                      ? '24 Heures après Émission'
+                      : locale === 'AR'
+                      ? '24 ساعة من تاريخ الإصدار'
+                      : '自签发之时起 24 小时内有效'
+                    : baseInvoice.expiresAt}
                 </span>
               </div>
             </div>
@@ -1142,7 +1168,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   data-testid="invoice-status-badge"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>PAID · LUNAS TERVERIFIKASI</span>
+                  <span>{t.statusPaid}</span>
                 </span>
               ) : (
                 <span
@@ -1150,11 +1176,11 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   data-testid="invoice-status-badge"
                 >
                   <Clock className="w-4 h-4 shrink-0" />
-                  <span>MENUNGGU PEMBAYARAN</span>
+                  <span>{t.statusPending}</span>
                 </span>
               )}
               <div className="text-[11px] sm:text-xs text-zinc-400 flex flex-col sm:flex-row sm:items-center md:justify-end gap-x-1.5 gap-y-0.5">
-                <span className="whitespace-nowrap">Penanggung Jawab:</span>
+                <span className="whitespace-nowrap">{t.personInChargeLabel}</span>
                 <strong className="text-[#F5E6B8] whitespace-nowrap">
                   VORVAN Official Concierge
                 </strong>
@@ -1171,9 +1197,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 }
               >
                 <span>
-                  {isPdfDownloadUnlocked
-                    ? '📥 UNDUH DOKUMEN INVOICE RESMI (PDF)'
-                    : '🔒 UNDUH DOKUMEN INVOICE RESMI PDF (TERBUKA SETELAH PEMBAYARAN)'}
+                  {locale === 'ID'
+                    ? isPdfDownloadUnlocked
+                      ? '📥 UNDUH DOKUMEN INVOICE RESMI (PDF)'
+                      : '🔒 UNDUH DOKUMEN INVOICE RESMI PDF (TERBUKA SETELAH PEMBAYARAN)'
+                    : isPdfDownloadUnlocked
+                    ? t.downloadPdfBtnUnlocked
+                    : t.downloadPdfBtnLocked}
                 </span>
               </button>
             </div>
@@ -1183,7 +1213,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
           <div className="p-6 sm:p-10 grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-zinc-800/90 text-xs">
             <div className="space-y-1.5">
               <span className="text-[10px] uppercase tracking-[0.22em] text-[#D8BE82] block">
-                Ditujukan Kepada (Private Buyer)
+                {t.billedToLabel}
               </span>
               <p className="text-base font-semibold text-white">
                 {baseInvoice.buyerName}
@@ -1193,37 +1223,72 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
 
             <div className="space-y-1.5 md:text-right">
               <span className="text-[10px] uppercase tracking-[0.22em] text-[#D8BE82] block">
-                Inspeksi Kualitas Segel &amp; Jaminan Fisik Vault
+                {t.sealQualityLabel}
               </span>
               <p className="text-zinc-200 font-medium">
-                Private Fragrance Curation · Direct International Archive · Segel &amp; Sertifikat Kurasi Resmi VORVAN
+                {locale === 'ID' ? (
+                  <>
+                    Private Fragrance Curation · Direct International Archive ·
+                    Segel &amp; Sertifikat Kurasi Resmi VORVAN
+                  </>
+                ) : (
+                  t.sealCertificationLine
+                )}
               </p>
-              <p className="text-zinc-400 leading-relaxed">{baseInvoice.notes}</p>
+              <p className="text-zinc-400 leading-relaxed">
+                {locale === 'ID' ||
+                (!baseInvoice.notes?.startsWith('Metode Pengiriman:') &&
+                  !baseInvoice.notes?.startsWith('Metode Penyerahan:'))
+                  ? baseInvoice.notes
+                  : isCodOrder
+                  ? locale === 'EN'
+                    ? 'Delivery Method: VIP COD Hand-Delivery (Face-to-Face Inspection upon Arrival).'
+                    : locale === 'FR'
+                    ? 'Mode de Remise : COD VIP en Main Propre (Inspection à la Livraison).'
+                    : locale === 'AR'
+                    ? 'طريقة التسليم: الدفع عند الاستلام VIP وتسليم مباشر باليد.'
+                    : '交付方式：VIP 专人当面交付（验货后结清）。'
+                  : hasValidCourierAwb(baseInvoice)
+                  ? locale === 'EN'
+                    ? `Shipping Method: ${baseInvoice.shippingMethod || 'JNE'} (AWB: ${baseInvoice.awbNumber}). Covered by continuous unedited unboxing video claim warranty.`
+                    : locale === 'FR'
+                    ? `Mode d'Expédition : ${baseInvoice.shippingMethod || 'JNE'} (Suivi : ${baseInvoice.awbNumber}). Couvert par la garantie vidéo de déballage continu sans coupure.`
+                    : locale === 'AR'
+                    ? `طريقة الشحن: ${baseInvoice.shippingMethod || 'JNE'} (بوليصة: ${baseInvoice.awbNumber}). مشمول بضمان فيديو فتح الصندوق المتواصل دون انقطاع.`
+                    : `物流方式：${baseInvoice.shippingMethod || 'JNE'}（运单号：${baseInvoice.awbNumber}）。享有全程无剪辑开箱视频保障。`
+                  : locale === 'EN'
+                  ? `Shipping Method: ${baseInvoice.shippingMethod || 'JNE'} (Waybill updated after settlement & dispatch). Covered by continuous unedited unboxing video claim warranty.`
+                  : locale === 'FR'
+                  ? `Mode d'Expédition : ${baseInvoice.shippingMethod || 'JNE'} (Numéro de suivi mis à jour après règlement et expédition). Couvert par la garantie vidéo de déballage continu sans coupure.`
+                  : locale === 'AR'
+                  ? `طريقة الشحن: ${baseInvoice.shippingMethod || 'JNE'} (تُضاف البوليصة بعد إتمام السداد والشحن). مشمول بضمان فيديو فتح الصندوق المتواصل دون انقطاع.`
+                  : `物流方式：${baseInvoice.shippingMethod || 'JNE'}（付款结清并发货后更新运单号）。享有全程无剪辑开箱视频保障。`}
+              </p>
             </div>
           </div>
 
           {/* Itemized Flacon Table — 100% Mobile-Friendly Without Horizontal Cutoff */}
           <div className="p-5 sm:p-10 border-b border-zinc-800/90">
             <h3 className="text-xs uppercase tracking-[0.22em] text-[#E5C87E] font-semibold mb-4">
-              Rincian Alokasi Flacon Parfum
+              {t.tableSectionTitle}
             </h3>
 
             <div className="w-full">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
-                    <th className="py-3 pr-3">Deskripsi Koleksi</th>
+                    <th className="py-3 pr-3">{t.colDescription}</th>
                     <th className="hidden sm:table-cell py-3 px-3 whitespace-nowrap">
-                      Ukuran
+                      {t.colSize}
                     </th>
                     <th className="hidden sm:table-cell py-3 px-3 whitespace-nowrap">
-                      Kode Arsip
+                      {t.colArchiveCode}
                     </th>
                     <th className="hidden sm:table-cell py-3 px-3 text-center whitespace-nowrap">
-                      Qty
+                      {t.colQty}
                     </th>
                     <th className="py-3 pl-3 text-right whitespace-nowrap">
-                      Harga Satuan
+                      {t.colSubtotal}
                     </th>
                   </tr>
                 </thead>
@@ -1233,6 +1298,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                       item.fragranceName,
                       item.batchCode || item.sku
                     );
+                    const lineTotalIDR = item.unitPriceIDR * item.quantity;
                     return (
                       <tr key={`${item.sku}-${idx}`}>
                         <td className="py-4 pr-3 align-top">
@@ -1247,7 +1313,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                             </span>
                           </p>
                           <p className="mt-1 font-mono-tabular text-[11px] text-[#E5C87E] tracking-wider uppercase">
-                            KODE ARSIP: {archiveRef}
+                            {t.archiveCodePrefix} {archiveRef}
                           </p>
                         </td>
                         <td className="hidden sm:table-cell py-4 px-3 font-mono-tabular text-zinc-300 whitespace-nowrap align-top">
@@ -1260,7 +1326,12 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                           {item.quantity}
                         </td>
                         <td className="py-4 pl-3 font-mono-tabular text-right text-white font-semibold text-sm sm:text-base whitespace-nowrap align-top">
-                          {formatIDRCurrency(item.unitPriceIDR * item.quantity)}
+                          <span>{fmtPrimary(lineTotalIDR)}</span>
+                          {isForeign && (
+                            <span className="block text-[10px] sm:text-[11px] font-normal text-zinc-400 mt-0.5">
+                              {formatIdrEquivalent(lineTotalIDR)}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1277,90 +1348,153 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
               {(baseInvoice.retailPriceTotalIDR || 0) >
                 totals.itemsSubtotalIDR && (
                 <>
-                  <div className="w-full sm:w-[440px] flex items-center justify-between gap-4 text-zinc-400">
-                    <span>Valuasi Ritel Resmi Butik (Indonesia)</span>
-                    <span className="font-mono-tabular line-through text-zinc-500 whitespace-nowrap shrink-0">
-                      {formatIDRCurrency(baseInvoice.retailPriceTotalIDR || 0)}
-                    </span>
+                  <div className="w-full sm:w-[460px] flex items-start justify-between gap-4 text-zinc-400">
+                    <span>{t.retailValuationLabel}</span>
+                    <div className="font-mono-tabular text-right whitespace-nowrap shrink-0">
+                      <span className="line-through text-zinc-500">
+                        {fmtPrimary(baseInvoice.retailPriceTotalIDR || 0)}
+                      </span>
+                      {isForeign && (
+                        <span className="block text-[10px] text-zinc-500">
+                          {formatIdrEquivalent(baseInvoice.retailPriceTotalIDR || 0)}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="w-full sm:w-[440px] flex items-center justify-between gap-4 text-[#E5C87E] font-semibold">
+                  <div className="w-full sm:w-[460px] flex items-start justify-between gap-4 text-[#E5C87E] font-semibold">
                     <span>
-                      Privilege Kurasi VORVAN (Diskon{' '}
-                      {baseInvoice.discountPct ||
-                        Math.round(
-                          (((baseInvoice.retailPriceTotalIDR || 0) -
-                            totals.itemsSubtotalIDR) /
-                            (baseInvoice.retailPriceTotalIDR || 1)) *
-                            100
-                        )}
-                      %)
-                    </span>
-                    <span className="font-mono-tabular text-emerald-400 whitespace-nowrap shrink-0">
-                      -{' '}
-                      {formatIDRCurrency(
-                        Math.max(
-                          0,
-                          (baseInvoice.retailPriceTotalIDR || 0) -
-                            totals.itemsSubtotalIDR
-                        )
+                      {locale === 'ID' ? (
+                        <>
+                          Privilege Kurasi VORVAN (Diskon{' '}
+                          {baseInvoice.discountPct ||
+                            Math.round(
+                              (((baseInvoice.retailPriceTotalIDR || 0) -
+                                totals.itemsSubtotalIDR) /
+                                (baseInvoice.retailPriceTotalIDR || 1)) *
+                                100
+                            )}
+                          %)
+                        </>
+                      ) : (
+                        <>
+                          {t.curationPrivilegePrefix}{' '}
+                          {baseInvoice.discountPct ||
+                            Math.round(
+                              (((baseInvoice.retailPriceTotalIDR || 0) -
+                                totals.itemsSubtotalIDR) /
+                                (baseInvoice.retailPriceTotalIDR || 1)) *
+                                100
+                            )}
+                          {locale === 'ZH' ? '%）' : '%)'}
+                        </>
                       )}
                     </span>
+                    <div className="font-mono-tabular text-right text-emerald-400 whitespace-nowrap shrink-0">
+                      <span>
+                        -{' '}
+                        {fmtPrimary(
+                          Math.max(
+                            0,
+                            (baseInvoice.retailPriceTotalIDR || 0) -
+                              totals.itemsSubtotalIDR
+                          )
+                        )}
+                      </span>
+                      {isForeign && (
+                        <span className="block text-[10px] font-normal text-emerald-400/75">
+                          {formatIdrEquivalent(
+                            Math.max(
+                              0,
+                              (baseInvoice.retailPriceTotalIDR || 0) -
+                                totals.itemsSubtotalIDR
+                            )
+                          )}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </>
               )}
 
-              <div className="w-full sm:w-[440px] flex items-center justify-between gap-4 text-zinc-200 font-semibold">
-                <span>Subtotal Koleksi Parfum (Full-Size Sealed)</span>
-                <span className="font-mono-tabular text-white whitespace-nowrap shrink-0">
-                  {formatIDRCurrency(totals.itemsSubtotalIDR)}
-                </span>
+              <div className="w-full sm:w-[460px] flex items-start justify-between gap-4 text-zinc-200 font-semibold">
+                <span>{t.subtotalSealedLabel}</span>
+                <div className="font-mono-tabular text-right text-white whitespace-nowrap shrink-0">
+                  <span>{fmtPrimary(totals.itemsSubtotalIDR)}</span>
+                  {isForeign && (
+                    <span className="block text-[10px] font-normal text-zinc-400">
+                      {formatIdrEquivalent(totals.itemsSubtotalIDR)}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {totals.extraDiscountIDR > 0 && (
                 <div
-                  className="w-full sm:w-[440px] px-3 py-2 rounded-lg bg-gradient-to-r from-amber-950/60 via-emerald-950/55 to-amber-950/60 border border-[#D4AF37]/65 flex items-center justify-between gap-3 text-xs sm:text-[13px] shadow-[0_0_16px_rgba(212,175,55,0.2)]"
+                  className="w-full sm:w-[460px] px-3 py-2 rounded-lg bg-gradient-to-r from-amber-950/60 via-emerald-950/55 to-amber-950/60 border border-[#D4AF37]/65 flex items-start justify-between gap-3 text-xs sm:text-[13px] shadow-[0_0_16px_rgba(212,175,55,0.2)]"
                   data-testid="invoice-extra-discount-row"
                 >
                   <span className="font-semibold text-[#F5E6B8]">
-                    ✨ Ekstra Privilese Transaksi Hari Ini (VIP Voucher):
+                    {t.extraPrivilegeLabel}
                   </span>
-                  <span
-                    className="font-mono-tabular font-bold text-emerald-400 whitespace-nowrap shrink-0"
+                  <div
+                    className="font-mono-tabular text-right font-bold text-emerald-400 whitespace-nowrap shrink-0"
                     data-testid="invoice-extra-discount-amount"
                   >
-                    - {formatIDRCurrency(totals.extraDiscountIDR)}
-                  </span>
+                    <span>- {fmtPrimary(totals.extraDiscountIDR)}</span>
+                    {isForeign && (
+                      <span className="block text-[10px] font-normal text-emerald-400/75">
+                        {formatIdrEquivalent(totals.extraDiscountIDR)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
 
-              <div className="w-full sm:w-[440px] flex items-center justify-between gap-4 text-zinc-300">
+              <div className="w-full sm:w-[460px] flex items-start justify-between gap-4 text-zinc-300">
                 <span>
-                  {baseInvoice.shippingLabel ||
-                    'Pengiriman Berasuransi & Double-Wall Thermal Box'}
+                  {locale === 'ID'
+                    ? baseInvoice.shippingLabel || t.shippingDefaultLabel
+                    : t.shippingDefaultLabel}
                 </span>
-                <span
-                  className={`font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                <div
+                  className={`font-mono-tabular text-right font-semibold whitespace-nowrap shrink-0 ${
                     totals.protectionTotalIDR === 0
                       ? 'text-emerald-400'
                       : 'text-zinc-200'
                   }`}
                 >
-                  {totals.protectionTotalIDR === 0
-                    ? 'COMPLIMENTARY (Rp 0)'
-                    : formatIDRCurrency(totals.protectionTotalIDR)}
-                </span>
+                  {totals.protectionTotalIDR === 0 ? (
+                    <span>{t.complimentaryLabel}</span>
+                  ) : (
+                    <>
+                      <span>{fmtPrimary(totals.protectionTotalIDR)}</span>
+                      {isForeign && (
+                        <span className="block text-[10px] font-normal text-zinc-400">
+                          {formatIdrEquivalent(totals.protectionTotalIDR)}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
 
-              <div className="w-full sm:w-[440px] mt-1 p-3.5 rounded-xl bg-[#16151F] border border-[#D4AF37]/60 flex items-center justify-between gap-4 text-white">
+              <div className="w-full sm:w-[460px] mt-1 p-3.5 rounded-xl bg-[#16151F] border border-[#D4AF37]/60 flex items-center justify-between gap-4 text-white">
                 <span className="font-brand text-xs font-bold uppercase tracking-[0.14em] text-[#E5C87E]">
-                  TOTAL NOMINAL DISEPAKATI
+                  {t.agreedTotalLabel}
                 </span>
-                <span
-                  className="font-mono-tabular text-lg sm:text-xl font-extrabold text-[#F5E6B8] whitespace-nowrap shrink-0"
-                  data-testid="invoice-grand-total"
-                >
-                  {formatIDRCurrency(totals.grandTotalIDR)}
-                </span>
+                <div className="text-right whitespace-nowrap shrink-0">
+                  <span
+                    className="font-mono-tabular text-lg sm:text-xl font-extrabold text-[#F5E6B8]"
+                    data-testid="invoice-grand-total"
+                  >
+                    {fmtPrimary(totals.grandTotalIDR)}
+                  </span>
+                  {isForeign && (
+                    <span className="block font-mono-tabular text-[11px] text-zinc-300 mt-0.5">
+                      {formatIdrEquivalent(totals.grandTotalIDR)}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1369,10 +1503,10 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
           <div className="p-6 sm:p-10 bg-[#0D0C12] space-y-8">
             <div className="space-y-2">
               <span className="font-brand text-[10px] uppercase tracking-[0.22em] text-[#E5C87E] block">
-                OFFICIAL SETTLEMENT CHANNELS · VORVAN OFFICIAL CONCIERGE
+                {t.paymentSectionKicker}
               </span>
               <h3 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white">
-                Pilih Metode Pembayaran Resmi VORVAN
+                {t.paymentSectionTitle}
               </h3>
             </div>
 
@@ -1382,16 +1516,14 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 {/* Header Klausul */}
                 <div className="vorvan-legal-header">
                   <span className="vorvan-legal-header-title">
-                    ⚖️ Ketentuan Transaksi, Kebijakan Final Sale &amp; Pelepasan Klaim
+                    {t.legalHeaderTitle}
                   </span>
                   <button
                     type="button"
                     id="btn-toggle-legal"
                     onClick={() => setIsLegalDetailOpen((prev) => !prev)}
                   >
-                    {isLegalDetailOpen
-                      ? 'Tutup Ringkasan ▴'
-                      : 'Baca Klausul Lengkap ▾'}
+                    {isLegalDetailOpen ? t.legalToggleHide : t.legalToggleShow}
                   </button>
                 </div>
 
@@ -1401,72 +1533,30 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   className={isLegalDetailOpen ? 'expanded' : ''}
                 >
                   <p className="vorvan-legal-clause-item">
-                    <strong>
-                      1. Status Kurasi Independen (Private Fragrance Curation):
-                    </strong>{' '}
-                    Pembeli memahami dan menyetujui bahwa VORVAN beroperasi
-                    sebagai kurator independen melalui jalur Direct International
-                    Curation (pengadaan langsung lintas negara non-afiliasi
-                    ritel mal lokal), di mana efisiensi harga 20%–30% merupakan
-                    keuntungan langsung dari pemangkasan rantai distribusi
-                    konvensional tersebut.
+                    {locale === 'ID' ? (
+                      <>
+                        <strong>
+                          1. Status Kurasi Independen (Private Fragrance Curation):
+                        </strong>{' '}
+                        Pembeli memahami dan menyetujui bahwa VORVAN beroperasi
+                        sebagai kurator independen melalui jalur Direct International
+                        Curation (pengadaan langsung lintas negara non-afiliasi
+                        ritel mal lokal), di mana efisiensi harga 20%–30% merupakan
+                        keuntungan langsung dari pemangkasan rantai distribusi
+                        konvensional tersebut.
+                      </>
+                    ) : (
+                      <>
+                        <strong>{t.legalClauses[0].title}</strong>{' '}
+                        {t.legalClauses[0].body}
+                      </>
+                    )}
                   </p>
-                  <p className="vorvan-legal-clause-item">
-                    <strong>
-                      2. Pelepasan Klaim Subjektif Aroma &amp; Perspektif Pribadi
-                      (Olfactory Waiver):
-                    </strong>{' '}
-                    Persepsi terhadap aroma (<em>notes</em>), proyeksi (
-                    <em>sillage</em>), ketahanan (<em>longevity</em>), variasi
-                    karakter antar-batch produksi (<em>maceration</em>), maupun{' '}
-                    <strong>
-                      perspektif atau ekspektasi subjektif pribadi Pembeli BUKAN
-                      merupakan cacat produk
-                    </strong>
-                    . Reaksi kimia parfum pada pH kulit dan suhu tubuh tiap
-                    individu bersifat unik, sehingga{' '}
-                    <strong>
-                      VORVAN menolak segala bentuk klaim, komplain, retur,
-                      refund, maupun gugatan yang didasarkan pada masalah aroma
-                      atau penilaian subjektif pribadi
-                    </strong>
-                    .
-                  </p>
-                  <p className="vorvan-legal-clause-item">
-                    <strong>
-                      3. Kebijakan Final Sale (Non-Returnable &amp;
-                      Non-Refundable):
-                    </strong>{' '}
-                    Demi standar higienitas, seluruh transaksi bersifat{' '}
-                    <strong>FINAL SALE</strong>. Produk yang telah dibuka segel
-                    plastiknya (<em>cellophane wrap</em>) atau telah
-                    disemprotkan tidak dapat ditukar atau dikembalikan dengan
-                    alasan apa pun.
-                  </p>
-                  <p className="vorvan-legal-clause-item">
-                    <strong>
-                      4. Garansi Pengiriman &amp; Fungsi Sprayer (Wajib Video
-                      Unboxing):
-                    </strong>{' '}
-                    Garansi penggantian unit baru berlaku penuh apabila: (a)
-                    botol pecah saat ekspedisi, (b) kendala fungsi semprotan
-                    (sprayer/atomizer macet atau tidak dapat menyemprot saat
-                    pertama kali dicoba), atau (c) kesalahan pengiriman varian
-                    oleh tim VORVAN. Syarat klaim cukup melampirkan Video
-                    Unboxing Tanpa Jeda/Edit (Uncut 360°) sejak paket masih
-                    tersegel rapat hingga pengetesan semprotan pertama, maksimal
-                    1x24 jam setelah status resi Delivered.
-                  </p>
-                  <p className="vorvan-legal-clause-item">
-                    <strong>
-                      5. Kesepakatan Layanan &amp; Kenyamanan Transaksi:
-                    </strong>{' '}
-                    Dengan mencentang kotak persetujuan di bawah ini dan
-                    melanjutkan pembayaran, Pembeli menyatakan telah memahami
-                    karakteristik produk serta menyetujui seluruh ketentuan
-                    layanan, kebijakan Final Sale, dan prosedur garansi VORVAN
-                    di atas secara sadar sebagai kesepakatan transaksi yang sah.
-                  </p>
+                  {t.legalClauses.slice(1).map((clause) => (
+                    <p key={clause.title} className="vorvan-legal-clause-item">
+                      <strong>{clause.title}</strong> {clause.body}
+                    </p>
+                  ))}
                 </div>
 
                 {/* Kotak Centang Persetujuan Wajib (Clickwrap) — Full Touch Target for iOS Safari & Android */}
@@ -1494,27 +1584,20 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     className="relative z-50 cursor-pointer pointer-events-auto"
                   />
                   <span className="vorvan-clickwrap-text pointer-events-none">
-                    SAYA TELAH MEMBACA, MEMAHAMI, DAN MENYETUJUI SECARA SADAR
-                    SELURUH KETENTUAN FINAL SALE, KEBIJAKAN NON-RETUR, SERTA
-                    PELEPASAN KLAIM SUBJEKTIF AROMA &amp; PERSPEKTIF PRIBADI
-                    VORVAN DI ATAS.
+                    {t.clickwrapAgreementText}
                   </span>
                 </div>
 
                 {/* Log Timestamp Persetujuan */}
                 {isAgreed && legalAgreedTimestamp && (
                   <div id="vorvan-legal-timestamp-log">
-                    ✓ Persetujuan Layanan Elektronik Tercatat:{' '}
-                    {legalAgreedTimestamp}
+                    {t.legalAgreedLogPrefix} {legalAgreedTimestamp}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Tabs Selector:
-                - For COD orders (`isCodOrder === true`): Hide Tab 1 (Transfer Bank) & Tab 3 (International Payment). Show only Tab 2 (COD) after S&K is checked.
-                - For Regular Expedition orders (`!isCodOrder`): Hide Tab 2 (COD). Show only Tab 1 (TRANSFER BANK RESMI (INDONESIA)) & Tab 3 (International Payment).
-            */}
+            {/* Tabs Selector */}
             {(!isCodOrder || isPaymentUnlocked) && (
               <div
                 className={
@@ -1540,10 +1623,12 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <Building2 className="w-5 h-5 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-brand text-[10px] uppercase tracking-wider">
-                        METODE 1 · TRANSFER BANK RESMI (INDONESIA)
+                        {locale === 'ID'
+                          ? 'METODE 1 · TRANSFER BANK RESMI (INDONESIA)'
+                          : t.tab1Kicker}
                       </p>
                       <p className="text-xs sm:text-sm font-semibold mt-0.5">
-                        Bank Mandiri, BNI, BRI &amp; QRIS Instan
+                        {t.tab1Subtitle}
                       </p>
                     </div>
                   </button>
@@ -1561,13 +1646,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <Truck className="w-5 h-5 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-brand text-[10px] uppercase tracking-wider">
-                        PRIVATE COURIER — COD / PRIVATE HAND-DELIVERY
+                        {t.tabCodKicker}
                       </p>
                       <p
                         className="text-xs sm:text-sm font-semibold mt-0.5"
                         data-testid="cod-tab-unlocked-badge"
                       >
-                        COD / PRIVATE HAND-DELIVERY (AREA TERDEKAT)
+                        {t.tabCodSubtitle}
                       </p>
                     </div>
                   </button>
@@ -1593,10 +1678,14 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <Globe className="w-5 h-5 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-brand text-[10px] uppercase tracking-wider">
-                        METODE 2 · INTERNATIONAL PAYMENT (PAYPAL &amp; SWIFT)
+                        {locale === 'ID' ? (
+                          <>METODE 2 · INTERNATIONAL PAYMENT (PAYPAL &amp; SWIFT)</>
+                        ) : (
+                          t.tab2Kicker
+                        )}
                       </p>
                       <p className="text-xs sm:text-sm font-semibold mt-0.5">
-                        PayPal QR &amp; Rekening Valas SWIFT Wire
+                        {t.tab2Subtitle}
                       </p>
                     </div>
                   </button>
@@ -1614,15 +1703,18 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   <Lock className="w-5 h-5 text-[#E5C87E]" />
                 </div>
                 <p className="font-brand text-[11px] uppercase tracking-[0.18em] text-[#E5C87E] font-semibold">
-                  Saluran Pembayaran &amp; Konfirmasi Terkunci
+                  {t.lockedPaymentTitle}
                 </p>
                 <p className="text-xs sm:text-sm text-zinc-200 font-normal max-w-lg mx-auto leading-relaxed">
-                  Silakan centang kotak persetujuan Syarat &amp; Ketentuan di
-                  atas terlebih dahulu untuk membuka{' '}
+                  {t.lockedPaymentDescBefore}{' '}
                   <strong className="text-[#F5E6B8]">
-                    Rincian Rekening Resmi &amp; Pembayaran
+                    {locale === 'ID' ? (
+                      <>Rincian Rekening Resmi &amp; Pembayaran</>
+                    ) : (
+                      t.lockedPaymentDescBold
+                    )}
                   </strong>{' '}
-                  serta Tombol Konfirmasi Pembayaran.
+                  {t.lockedPaymentDescAfter}
                 </p>
               </div>
             ) : isCodOrder ? (
@@ -1633,25 +1725,22 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
               >
                 <div className="flex items-center gap-2.5 text-[#E5C87E] font-brand text-xs uppercase tracking-[0.2em] font-semibold">
                   <Truck className="w-5 h-5 text-[#E5C87E]" />
-                  <span>LAYANAN KURIR INTERNAL VORVAN · SERAH TERIMA LANGSUNG</span>
+                  <span>{t.codPanelKicker}</span>
                 </div>
                 <h4 className="font-serif-luxury text-2xl font-semibold text-white">
-                  COD / Private Hand-Delivery (Khusus Jangkauan Area Terdekat)
+                  {t.codPanelTitle}
                 </h4>
                 <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
-                  Layanan pengantaran eksklusif langsung oleh tim internal VORVAN ke
-                  lokasi Anda (khusus jangkauan area terdekat sesuai kesepakatan).
-                  Anda dapat memeriksa fisik unit secara langsung dan melakukan
-                  pembayaran saat serah terima.
+                  {t.codPanelDesc}
                 </p>
                 <div className="pt-2 flex flex-wrap items-center gap-4 text-xs text-[#F5E6B8]">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-[#E5C87E]" />
-                    Inspeksi Fisik Botol &amp; Segel Vault Langsung di Tempat
+                    {t.codBullet1}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-[#E5C87E]" />
-                    Pembayaran Saat Serah Terima Unit
+                    {t.codBullet2}
                   </span>
                 </div>
               </div>
@@ -1667,19 +1756,19 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-3">
                         <span className="font-brand text-xs uppercase tracking-[0.2em] text-[#E5C87E] font-bold">
-                          BANK MANDIRI (RESMI)
+                          BANK MANDIRI {t.officialLabel}
                         </span>
                         <span className="text-[11px] text-zinc-400">
-                          Transfer Nasional
+                          {t.nationalTransferLabel}
                         </span>
                       </div>
                       <div>
-                        <p className="text-xs text-zinc-400">Nomor Rekening:</p>
+                        <p className="text-xs text-zinc-400">{t.accountNumberLabel}</p>
                         <p className="mt-1 font-mono-tabular text-xl sm:text-2xl font-bold text-white tracking-wider break-all">
                           {activeSettings.mandiriAccount}
                         </p>
                         <p className="mt-1.5 text-xs text-[#F5E6B8] font-medium">
-                          a.n {activeSettings.mandiriHolder}
+                          {t.holderPrefix} {activeSettings.mandiriHolder}
                         </p>
                       </div>
                     </div>
@@ -1697,13 +1786,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         <>
                           <Check className="w-4 h-4 text-emerald-400" />
                           <span className="text-emerald-300">
-                            Nomor Rekening Mandiri Tersalin!
+                            {t.copiedAccountPrefix}
                           </span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4 text-[#E5C87E]" />
-                          <span>Salin Nomor Rekening</span>
+                          <span>{t.copyAccountBtn}</span>
                         </>
                       )}
                     </button>
@@ -1714,19 +1803,19 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-3">
                         <span className="font-brand text-xs uppercase tracking-[0.2em] text-[#E5C87E] font-bold">
-                          BANK BNI (RESMI)
+                          BANK BNI {t.officialLabel}
                         </span>
                         <span className="text-[11px] text-zinc-400">
-                          Transfer Nasional
+                          {t.nationalTransferLabel}
                         </span>
                       </div>
                       <div>
-                        <p className="text-xs text-zinc-400">Nomor Rekening:</p>
+                        <p className="text-xs text-zinc-400">{t.accountNumberLabel}</p>
                         <p className="mt-1 font-mono-tabular text-xl sm:text-2xl font-bold text-white tracking-wider break-all">
                           {activeSettings.bniAccount}
                         </p>
                         <p className="mt-1.5 text-xs text-[#F5E6B8] font-medium">
-                          a.n {activeSettings.bniHolder}
+                          {t.holderPrefix} {activeSettings.bniHolder}
                         </p>
                       </div>
                     </div>
@@ -1741,13 +1830,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         <>
                           <Check className="w-4 h-4 text-emerald-400" />
                           <span className="text-emerald-300">
-                            Nomor Rekening BNI Tersalin!
+                            {t.copiedAccountPrefix}
                           </span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4 text-[#E5C87E]" />
-                          <span>Salin Nomor Rekening</span>
+                          <span>{t.copyAccountBtn}</span>
                         </>
                       )}
                     </button>
@@ -1761,19 +1850,19 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-3">
                         <span className="font-brand text-xs uppercase tracking-[0.2em] text-[#E5C87E] font-bold">
-                          BANK BRI (RESMI)
+                          BANK BRI {t.officialLabel}
                         </span>
                         <span className="text-[11px] text-zinc-400">
-                          Transfer Nasional
+                          {t.nationalTransferLabel}
                         </span>
                       </div>
                       <div>
-                        <p className="text-xs text-zinc-400">Nomor Rekening:</p>
+                        <p className="text-xs text-zinc-400">{t.accountNumberLabel}</p>
                         <p className="mt-1 font-mono-tabular text-xl sm:text-2xl font-bold text-white tracking-wider break-all">
                           {activeSettings.briAccount}
                         </p>
                         <p className="mt-1.5 text-xs text-[#F5E6B8] font-medium">
-                          a.n {activeSettings.briHolder}
+                          {t.holderPrefix} {activeSettings.briHolder}
                         </p>
                       </div>
                     </div>
@@ -1789,13 +1878,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         <>
                           <Check className="w-4 h-4 text-emerald-400" />
                           <span className="text-emerald-300">
-                            Nomor Rekening BRI Tersalin!
+                            {t.copiedAccountPrefix}
                           </span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4 text-[#E5C87E]" />
-                          <span>Salin Nomor Rekening</span>
+                          <span>{t.copyAccountBtn}</span>
                         </>
                       )}
                     </button>
@@ -1806,12 +1895,9 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 <div className="p-4 sm:p-5 rounded-xl bg-[#14131B] border border-[#D4AF37]/35 flex items-start gap-3">
                   <QrCode className="w-5 h-5 text-[#E5C87E] shrink-0 mt-0.5" />
                   <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                    Untuk pembayaran menggunakan{' '}
-                    <strong className="text-[#F5E6B8]">
-                      QRIS Instan (masa aktif 2 menit)
-                    </strong>
-                    , silakan hubungi Concierge via WhatsApp/Telegram agar kode QR
-                    diterbitkan secara real-time.
+                    {t.qrisNoteBefore}{' '}
+                    <strong className="text-[#F5E6B8]">{t.qrisNoteBold}</strong>
+                    {t.qrisNoteAfter}
                   </p>
                 </div>
               </div>
@@ -1825,10 +1911,10 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 <div className="lg:col-span-5 p-6 rounded-2xl bg-gradient-to-b from-[#171622] to-[#100F16] border border-[#D4AF37]/45 flex flex-col items-center text-center justify-between space-y-4">
                   <div className="space-y-1">
                     <span className="font-brand text-[10px] uppercase tracking-[0.2em] text-[#E5C87E] font-semibold">
-                      SCAN QR CODE PAYPAL RESMI
+                      {t.paypalQrKicker}
                     </span>
                     <h4 className="font-serif-luxury text-xl font-semibold text-white">
-                      VORVAN PayPal Merchant
+                      {t.paypalMerchantTitle}
                     </h4>
                   </div>
 
@@ -1836,7 +1922,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <div className="p-3 rounded-2xl bg-white border-2 border-[#D4AF37] shadow-xl max-w-[230px] w-full">
                       <img
                         src={activeSettings.paypalQrUrl}
-                        alt="QR Code PayPal Resmi VORVAN"
+                        alt="QR Code PayPal VORVAN"
                         referrerPolicy="no-referrer"
                         onError={() => setPaypalImgFailed(true)}
                         className="w-full h-auto object-contain rounded-lg"
@@ -1863,14 +1949,14 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         className="px-4 py-2 rounded-lg bg-[#161521] border border-[#D4AF37]/40 text-xs text-[#F5E6B8] cursor-pointer"
                       >
                         {copiedAccountKey === 'paypal-mail'
-                          ? 'Email PayPal Tersalin!'
-                          : 'Salin Email PayPal Resmi'}
+                          ? t.paypalCopiedEmailBtn
+                          : t.paypalCopyEmailBtn}
                       </button>
                     </div>
                   )}
 
                   <p className="text-xs text-zinc-300">
-                    Akun PayPal Resmi:{' '}
+                    {t.paypalOfficialLabel}{' '}
                     <strong className="text-[#F5E6B8]">
                       {activeSettings.conciergeEmail}
                     </strong>
@@ -1881,10 +1967,10 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 <div className="lg:col-span-7 p-6 rounded-2xl bg-gradient-to-b from-[#171622] to-[#100F16] border border-[#D4AF37]/45 space-y-5 flex flex-col justify-between">
                   <div className="space-y-1 border-b border-[#D4AF37]/20 pb-3">
                     <span className="font-brand text-[10px] uppercase tracking-[0.2em] text-[#E5C87E] font-semibold">
-                      INTERNATIONAL BANK WIRE (SWIFT)
+                      {t.swiftKicker}
                     </span>
                     <h4 className="font-serif-luxury text-2xl font-semibold text-white">
-                      Rekening Valas &amp; Transfer Internasional
+                      {t.swiftTitle}
                     </h4>
                   </div>
 
@@ -1916,8 +2002,8 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         className="px-3.5 py-2 rounded-lg bg-[#161521] border border-[#D4AF37]/40 text-xs text-[#F5E6B8] cursor-pointer self-start sm:self-center shrink-0"
                       >
                         {copiedAccountKey === 'swift-mandiri'
-                          ? 'Tersalin!'
-                          : 'Salin Data SWIFT'}
+                          ? t.copiedSwiftBtn
+                          : t.copySwiftBtn}
                       </button>
                     </div>
 
@@ -1948,8 +2034,8 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         className="px-3.5 py-2 rounded-lg bg-[#161521] border border-[#D4AF37]/40 text-xs text-[#F5E6B8] cursor-pointer self-start sm:self-center shrink-0"
                       >
                         {copiedAccountKey === 'swift-bni'
-                          ? 'Tersalin!'
-                          : 'Salin Data SWIFT'}
+                          ? t.copiedSwiftBtn
+                          : t.copySwiftBtn}
                       </button>
                     </div>
 
@@ -1983,8 +2069,8 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         className="px-3.5 py-2 rounded-lg bg-[#161521] border border-[#D4AF37]/40 text-xs text-[#F5E6B8] cursor-pointer self-start sm:self-center shrink-0"
                       >
                         {copiedAccountKey === 'swift-bri'
-                          ? 'Tersalin!'
-                          : 'Salin Data SWIFT'}
+                          ? t.copiedSwiftBtn
+                          : t.copySwiftBtn}
                       </button>
                     </div>
                   </div>
@@ -2005,10 +2091,10 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     </div>
                     <div>
                       <p className="font-brand text-[10px] uppercase tracking-[0.2em] text-[#E5C87E] font-semibold">
-                        TAHAP VERIFIKASI WAJIB · VORVAN VAULT
+                        {t.proofKicker}
                       </p>
                       <h4 className="font-serif-luxury text-lg sm:text-xl font-semibold text-white">
-                        📤 Upload Bukti Pembayaran (Wajib Foto/Screenshot Transfer)
+                        {t.proofHeading}
                       </h4>
                     </div>
                   </div>
@@ -2016,13 +2102,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   {hasProof && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/50 text-emerald-300 text-[11px] font-bold uppercase tracking-wider self-start sm:self-auto">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Bukti Terverifikasi</span>
+                      <span>{t.proofVerifiedBadge}</span>
                     </span>
                   )}
                 </div>
 
                 <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                  Untuk membuka tombol <strong>Konfirmasi WhatsApp &amp; Telegram</strong> di bawah ini, silakan unggah foto struk ATM, bukti transfer m-banking, atau mutasi pembayaran Anda. File otomatis dikompresi ringan &amp; tersimpan langsung ke sistem Web Admin VORVAN.
+                  {t.proofDesc}
                 </p>
 
                 <div className="space-y-3">
@@ -2049,18 +2135,18 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                       {isCompressingProof ? (
                         <>
                           <RefreshCw className="w-4 h-4 animate-spin text-[#E5C87E]" />
-                          <span className="text-xs font-semibold">Mengompres &amp; Menyimpan Bukti Transfer...</span>
+                          <span className="text-xs font-semibold">{t.proofCompressing}</span>
                         </>
                       ) : hasProof ? (
                         <>
                           <UploadCloud className="w-4 h-4 text-emerald-400" />
-                          <span className="text-xs font-semibold">Ganti / Unggah Ulang Bukti Transfer Baru</span>
+                          <span className="text-xs font-semibold">{t.proofReupload}</span>
                         </>
                       ) : (
                         <>
                           <UploadCloud className="w-4 h-4 text-[#E5C87E]" />
                           <span className="text-xs font-semibold uppercase font-brand tracking-wider">
-                            Pilih Foto Struk / Screenshot Bukti Transfer
+                            {t.proofSelectBtn}
                           </span>
                         </>
                       )}
@@ -2074,7 +2160,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         data-testid="preview-proof-btn"
                       >
                         <Eye className="w-4 h-4 text-[#E5C87E]" />
-                        <span>Lihat Bukti Bayar</span>
+                        <span>{t.proofViewBtn}</span>
                       </button>
                     )}
                   </div>
@@ -2091,11 +2177,11 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                         type="button"
                         onClick={() => setIsProofModalOpen(true)}
                         className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden border border-[#D4AF37]/40 group shrink-0 cursor-pointer"
-                        title="Klik untuk melihat ukuran penuh"
+                        title={t.proofViewBtn}
                       >
                         <img
                           src={paymentProofUrl}
-                          alt="Thumbnail Bukti Bayar"
+                          alt="Payment Proof Thumbnail"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                         />
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
@@ -2105,15 +2191,16 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <p className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
                           <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span>Foto Bukti Transfer Siap Digunakan</span>
+                          <span>{t.proofReadyTitle}</span>
                         </p>
                         {paymentProofUploadedAt && (
                           <p className="text-[11px] text-zinc-400 truncate">
-                            Waktu Unggah: <span className="text-[#E5C87E]">{paymentProofUploadedAt}</span>
+                            {t.proofUploadedAtPrefix}{' '}
+                            <span className="text-[#E5C87E]">{paymentProofUploadedAt}</span>
                           </p>
                         )}
                         <p className="text-[10px] text-emerald-400/90 font-medium">
-                          ✓ Tombol konfirmasi WhatsApp &amp; Telegram di bawah telah terbuka!
+                          {t.proofUnlockedHint}
                         </p>
                       </div>
                     </div>
@@ -2132,7 +2219,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   className="font-brand text-xs uppercase tracking-[0.18em] text-[#F5E6B8] font-semibold text-center w-full mx-auto block"
                   data-testid="invoice-bottom-confirmation-title"
                 >
-                  Sudah Melakukan Pembayaran atau Siap Konfirmasi Pesanan?
+                  {t.bottomConfirmTitle}
                 </p>
                 <button
                   type="button"
@@ -2140,7 +2227,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   className="text-xs text-[#E5C87E] hover:text-white underline underline-offset-4 cursor-pointer text-center w-full mx-auto block"
                   data-testid="invoice-bottom-tracking-link"
                 >
-                  Lacak Status Resi Pengiriman →
+                  {t.bottomTrackLink}
                 </button>
               </div>
 
@@ -2154,9 +2241,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   >
                     <Lock className="w-4 h-4 shrink-0" />
                     <span>
-                      {isCodOrder
-                        ? 'KONFIRMASI JADWAL COD VIA WHATSAPP (TERKUNCI)'
-                        : 'Konfirmasi Pembayaran via WhatsApp (Terkunci)'}
+                      {isCodOrder ? t.waLockedCod : t.waLockedRegular}
                     </span>
                   </button>
                 ) : isCodOrder ? (
@@ -2168,7 +2253,11 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     data-testid="confirm-payment-wa-btn"
                   >
                     <MessageCircle className="w-4 h-4 shrink-0" />
-                    <span>KONFIRMASI JADWAL COD VIA WHATSAPP</span>
+                    <span>
+                      {locale === 'ID'
+                        ? 'KONFIRMASI JADWAL COD VIA WHATSAPP'
+                        : t.waReadyCod}
+                    </span>
                     <ArrowUpRight className="w-4 h-4 shrink-0" />
                   </a>
                 ) : !hasProof ? (
@@ -2179,7 +2268,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     data-testid="confirm-payment-wa-btn"
                   >
                     <Lock className="w-4 h-4 shrink-0 text-amber-400" />
-                    <span>🔒 Upload Bukti Transfer Untuk Membuka Konfirmasi WA</span>
+                    <span>{t.waNeedProof}</span>
                   </button>
                 ) : (
                   <a
@@ -2190,7 +2279,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     data-testid="confirm-payment-wa-btn"
                   >
                     <MessageCircle className="w-4 h-4 shrink-0" />
-                    <span>Konfirmasi Bukti Bayar via WhatsApp</span>
+                    <span>{t.waReadyRegular}</span>
                     <ArrowUpRight className="w-4 h-4 shrink-0" />
                   </a>
                 )}
@@ -2205,8 +2294,8 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     <Lock className="w-4 h-4 shrink-0" />
                     <span>
                       {isCodOrder
-                        ? `KONFIRMASI VIA TELEGRAM (@${cleanTelegram}) (TERKUNCI)`
-                        : `Konfirmasi Pembayaran via Telegram (@${cleanTelegram}) (Terkunci)`}
+                        ? `${t.tgLockedCod} (@${cleanTelegram})`
+                        : `${t.tgLockedRegular} (@${cleanTelegram})`}
                     </span>
                   </button>
                 ) : isCodOrder ? (
@@ -2218,7 +2307,11 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     data-testid="confirm-payment-tg-btn"
                   >
                     <Send className="w-4 h-4 shrink-0" />
-                    <span>KONFIRMASI VIA TELEGRAM (@{cleanTelegram})</span>
+                    <span>
+                      {locale === 'ID'
+                        ? `KONFIRMASI VIA TELEGRAM (@${cleanTelegram})`
+                        : `${t.tgReadyCod} (@${cleanTelegram})`}
+                    </span>
                     <ArrowUpRight className="w-4 h-4 shrink-0" />
                   </a>
                 ) : !hasProof ? (
@@ -2229,7 +2322,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                     data-testid="confirm-payment-tg-btn"
                   >
                     <Lock className="w-4 h-4 shrink-0 text-amber-400" />
-                    <span>🔒 Upload Bukti Transfer Untuk Membuka Konfirmasi Telegram</span>
+                    <span>{t.tgNeedProof}</span>
                   </button>
                 ) : (
                   <a
@@ -2241,7 +2334,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   >
                     <Send className="w-4 h-4 shrink-0" />
                     <span>
-                      Konfirmasi Bukti Bayar via Telegram (@{cleanTelegram})
+                      {t.tgReadyRegular} (@{cleanTelegram})
                     </span>
                     <ArrowUpRight className="w-4 h-4 shrink-0" />
                   </a>
@@ -2262,9 +2355,13 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                   }
                 >
                   <span>
-                    {isPdfDownloadUnlocked
-                      ? '📥 UNDUH DOKUMEN INVOICE RESMI (PDF)'
-                      : '🔒 UNDUH DOKUMEN INVOICE RESMI PDF (TERBUKA SETELAH PEMBAYARAN)'}
+                    {locale === 'ID'
+                      ? isPdfDownloadUnlocked
+                        ? '📥 UNDUH DOKUMEN INVOICE RESMI (PDF)'
+                        : '🔒 UNDUH DOKUMEN INVOICE RESMI PDF (TERBUKA SETELAH PEMBAYARAN)'
+                      : isPdfDownloadUnlocked
+                      ? t.downloadPdfBtnUnlocked
+                      : t.downloadPdfBtnLocked}
                   </span>
                 </button>
               </div>
@@ -2288,7 +2385,7 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-[#E5C87E]" />
                 <h4 className="font-brand text-xs font-bold uppercase tracking-wider text-white">
-                  Foto Bukti Pembayaran #{baseInvoice.invoiceId}
+                  {t.lightboxTitlePrefix} #{baseInvoice.invoiceId}
                 </h4>
               </div>
               <button
@@ -2303,21 +2400,23 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
             <div className="max-h-[70vh] overflow-auto flex items-center justify-center rounded-xl bg-[#09080E] p-2 border border-zinc-800">
               <img
                 src={paymentProofUrl}
-                alt={`Bukti Transfer ${baseInvoice.invoiceId}`}
+                alt={`Payment Proof ${baseInvoice.invoiceId}`}
                 className="max-h-[65vh] w-auto max-w-full object-contain rounded-lg shadow-lg"
               />
             </div>
 
             <div className="flex items-center justify-between text-xs text-zinc-400 pt-1">
               <span>
-                {paymentProofUploadedAt ? `Diunggah: ${paymentProofUploadedAt}` : ''}
+                {paymentProofUploadedAt
+                  ? `${t.proofUploadedAtPrefix} ${paymentProofUploadedAt}`
+                  : ''}
               </span>
               <button
                 type="button"
                 onClick={() => setIsProofModalOpen(false)}
                 className="px-4 py-2 rounded-lg bg-[#1C1A27] hover:bg-[#252233] border border-[#D4AF37]/40 text-[#F5E6B8] font-brand text-xs font-semibold uppercase tracking-wider cursor-pointer"
               >
-                Tutup
+                {t.lightboxCloseBtn}
               </button>
             </div>
           </div>

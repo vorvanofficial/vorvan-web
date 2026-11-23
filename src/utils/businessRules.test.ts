@@ -4394,4 +4394,153 @@ test('57. Global Extended Archive update replaces all 693 references with 668 ex
   assert.ok(llmsCode.includes('668 Extended Collections'));
 });
 
+test('58. Full 5-language localization (ID, EN, FR, AR, ZH), live FX currency conversion (USD, EUR, AED, CNY), dual-currency Invoice/PDF formatting, and Black-Gold header language popover', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const {
+    formatCurrency,
+    formatIdrEquivalent,
+    buildWhatsAppInquiryUrl,
+    buildTelegramInquiryUrl,
+    buildVerifiedLegalWhatsAppMessage,
+    syncOrderDynamicResiFields,
+  } = await import('./businessRules');
+  const {
+    DEFAULT_FX_RATES,
+    normalizeFxRates,
+    formatLiveFxRateDisplay,
+  } = await import('./fxRates');
+  const { buildOfficialPdfInvoiceData } = await import('./officialInvoicePdf');
+  const { SUPPORTED_LOCALES, TRANSLATIONS } = await import('../i18n/translations');
+  const {
+    localizeGenderLabel,
+    localizeLongevity,
+    localizeSeasonality,
+    localizeFragranceEditorial,
+  } = await import('./fragranceTranslations');
+  const { FRAGRANCE_CATALOG } = await import('../data/catalog');
+
+  // 1. Default FX currency formatting across all 5 locales
+  assert.equal(formatCurrency(7650000, 'ID', DEFAULT_FX_RATES), 'Rp 7.650.000');
+  assert.equal(formatCurrency(7650000, 'EN', DEFAULT_FX_RATES), '$478 USD');
+  assert.equal(formatCurrency(7650000, 'FR', DEFAULT_FX_RATES), '€445 EUR');
+  assert.equal(formatCurrency(7650000, 'AR', DEFAULT_FX_RATES), 'AED 1,759');
+  assert.equal(formatCurrency(7650000, 'ZH', DEFAULT_FX_RATES), '¥3,477 CNY');
+  assert.equal(formatIdrEquivalent(7650000), '(≈ Rp 7.650.000 IDR)');
+
+  // 2. Live FX rates override fallback properly
+  const customFx = normalizeFxRates({
+    USD: 1 / 15000,
+    EUR: 1 / 16500,
+    AED: 1 / 4100,
+    CNY: 1 / 2100,
+    updatedAt: 1700000000000,
+    source: 'live-primary',
+  });
+  assert.equal(formatCurrency(3000000, 'EN', customFx), '$200 USD');
+  assert.equal(formatLiveFxRateDisplay('EN', customFx), '1 USD = Rp 15.000');
+  assert.equal(formatLiveFxRateDisplay('FR', customFx), '1 EUR = Rp 16.500');
+  assert.equal(formatLiveFxRateDisplay('AR', customFx), '1 AED = Rp 4.100');
+  assert.equal(formatLiveFxRateDisplay('ZH', customFx), '1 CNY = Rp 2.100');
+
+  // 3. All 5 locales present in SUPPORTED_LOCALES and TRANSLATIONS with zero forbidden words
+  assert.deepEqual(
+    SUPPORTED_LOCALES.map((l) => l.code),
+    ['ID', 'EN', 'FR', 'AR', 'ZH']
+  );
+  const forbiddenRegex = /(keaslian|otentikasi|100%\s*original|100%\s*authentic|hologram|ber-?qr\s*code)/i;
+  for (const code of ['ID', 'EN', 'FR', 'AR', 'ZH'] as const) {
+    const dict = TRANSLATIONS[code];
+    assert.ok(dict.nav.liveExchangeRate.length > 0);
+    assert.ok(dict.hero.headline.length > 0);
+    assert.ok(dict.invoice.agreedTotalLabel.length > 0);
+    assert.ok(dict.tracking.heading.length > 0);
+    assert.equal(
+      forbiddenRegex.test(JSON.stringify(dict)),
+      false,
+      `Forbidden phrasing found in locale ${code}`
+    );
+  }
+
+  // 4. Fragrance editorial, gender, longevity & seasonality localization
+  const sampleFrag = FRAGRANCE_CATALOG[0];
+  assert.ok(localizeGenderLabel('GENTLEMAN', 'AR').length > 0);
+  assert.ok(localizeGenderLabel('FEMME', 'ZH').length > 0);
+  assert.ok(localizeLongevity(sampleFrag.longevity, 'EN').length > 0);
+  assert.ok(localizeSeasonality(sampleFrag.seasonality, 'FR').length > 0);
+  const enEditorial = localizeFragranceEditorial(sampleFrag, 'EN');
+  assert.ok(typeof enEditorial === 'string' && enEditorial.length > 0);
+
+  // 5. WhatsApp / Telegram inquiry messages & legal WA message adapt to selected language & FX
+  const enWaUrl = decodeURIComponent(
+    buildWhatsAppInquiryUrl(sampleFrag, sampleFrag.defaultVolume, undefined, 'vip@vorvan.com', undefined, 'EN', customFx)
+  );
+  const frTgUrl = decodeURIComponent(
+    buildTelegramInquiryUrl(sampleFrag, sampleFrag.defaultVolume, undefined, 'vip@vorvan.com', undefined, 'FR', customFx)
+  );
+  assert.ok(enWaUrl.includes('USD'));
+  assert.ok(frTgUrl.includes('EUR'));
+  const arLegalWa = buildVerifiedLegalWhatsAppMessage({
+    docNo: 'INV-VRV-9001',
+    clientName: 'Tariq',
+    grandTotal: 'AED 1,759 (≈ Rp 7.650.000 IDR)',
+    agreedTimestamp: '2026-06-01 10:00 WIB',
+    locale: 'AR',
+  });
+  assert.ok(arLegalWa.includes('INV-VRV-9001'));
+
+  // 6. Official PDF invoice data records locale, localized status stamp, and fxRates
+  const sampleOrderFr = syncOrderDynamicResiFields({
+    invoiceId: 'INV-VRV-8801',
+    trackingId: 'INV-VRV-8801',
+    createdAt: '01 Jun 2026 · 12.00 WIB',
+    createdAtTimestampMs: Date.now(),
+    buyerName: 'Claire Moreau',
+    buyerPhone: '33612345678',
+    buyerEmail: 'claire@example.com',
+    buyerCity: 'Paris, France',
+    house: 'LOUIS VUITTON',
+    fragranceName: 'Imagination',
+    concentration: 'Eau de Parfum',
+    volume: '100ml',
+    quantity: 1,
+    batchCode: 'LV-IM100',
+    retailPriceIDR: 6400000,
+    discountPct: 25,
+    dealPriceIDR: 4800000,
+    extraDiscountIDR: 0,
+    shippingCostIDR: 0,
+    shippingLabel: 'Complimentary VIP Armored Courier (Rp 0)',
+    shippingMethod: 'JNE',
+    courier: 'JNE',
+    isCOD: false,
+    isDelivered: false,
+    awbNumber: '',
+    status: 'PAID',
+  });
+  const pdfDataFr = buildOfficialPdfInvoiceData(sampleOrderFr, {
+    locale: 'FR',
+    fxRates: customFx,
+  });
+  assert.equal(pdfDataFr.locale, 'FR');
+  assert.equal(pdfDataFr.statusStampLabel, 'REÇU OFFICIEL ACQUITTÉ (PAYÉ)');
+  assert.equal(pdfDataFr.fxRates?.EUR, customFx.EUR);
+
+  // 7. App.tsx replaces native select with Black-Gold language popover, uses live FX, and retains 2 splash guards & RTL support
+  const appCode = fs.readFileSync(path.join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  const invoiceViewCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'PrivateInvoiceView.tsx'),
+    'utf8'
+  );
+  assert.equal(appCode.includes('vorvan-locale-select'), false);
+  assert.ok(appCode.includes('data-testid="language-selector"'));
+  assert.ok(appCode.includes('data-testid="language-popover-menu"'));
+  assert.ok(appCode.includes('data-testid="language-popover-fx-footer"'));
+  assert.ok(appCode.includes('useLiveFxRates()'));
+  assert.ok(appCode.includes("dir={locale === 'AR' ? 'rtl' : 'ltr'}"));
+  assert.ok(invoiceViewCode.includes('formatCurrency'));
+  assert.ok(invoiceViewCode.includes('formatIdrEquivalent'));
+});
+
+
 

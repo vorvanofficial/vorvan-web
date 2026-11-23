@@ -15,10 +15,13 @@ import { FragranceCard } from './FragranceCard';
 import { ExtendedArchiveBanner } from './ExtendedArchiveBanner';
 import { ParallaxSectionBg, ScrollReveal } from './ScrollAnimations';
 import { getTranslation, SupportedLocale } from '../i18n/translations';
+import { FxRates } from '../utils/fxRates';
+import { localizeGenderLabel } from '../utils/fragranceTranslations';
 
 interface BrandHierarchyExplorerProps {
   registeredEmail?: string | null;
   locale?: SupportedLocale;
+  fxRates?: FxRates;
   whatsappNumber?: string;
   telegramUsername?: string;
   onOpenDossier: (fragrance: FragranceItem, selectedVolume: string) => void;
@@ -28,6 +31,7 @@ interface BrandHierarchyExplorerProps {
 export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
   registeredEmail,
   locale = 'ID',
+  fxRates,
   whatsappNumber,
   telegramUsername,
   onOpenDossier,
@@ -160,28 +164,41 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
   }[] = [
     {
       id: 'GENTLEMAN',
-      label: 'GENTLEMAN',
+      label: localizeGenderLabel('GENTLEMAN', locale),
       subtitle: t.genderSubtitles.GENTLEMAN,
       count: filterFragrancesByBrandAndGender(selectedBrandId, 'GENTLEMAN').length,
     },
     {
       id: 'FEMME',
-      label: 'FEMME',
+      label: localizeGenderLabel('FEMME', locale),
       subtitle: t.genderSubtitles.FEMME,
       count: filterFragrancesByBrandAndGender(selectedBrandId, 'FEMME').length,
     },
     {
       id: 'UNISEX',
-      label: 'UNISEX',
+      label: localizeGenderLabel('UNISEX', locale),
       subtitle: t.genderSubtitles.UNISEX,
       count: filterFragrancesByBrandAndGender(selectedBrandId, 'UNISEX').length,
     },
   ];
 
-  const emptyGenderWaMessage = `Halo Concierge VORVAN, saya sedang mengeksplorasi rumah mode *${activeBrand.name}* kategori *[ ${selectedGender || ''} ]* di halaman 19 HOUSES. Apakah terdapat koleksi *${activeBrand.name}* kategori *${selectedGender || ''}* pada Extended Vault Archive (668 Tipe Parfum Tambahan · Total 63 Merk: +342 SKU dari 19 Merk Web & +326 SKU dari 44 Merk Baru, di luar 83 Kurasi Utama)? Mohon informasi ketersediaan & penawaran harga privatnya.`;
-  const emptyGenderWaUrl = `https://wa.me/628133866590?text=${encodeURIComponent(
-    emptyGenderWaMessage
-  )}`;
+  const localizedSelGender = selectedGender
+    ? localizeGenderLabel(selectedGender, locale)
+    : '';
+  const emptyGenderWaMessage =
+    locale === 'ID'
+      ? `Halo Concierge VORVAN, saya sedang mengeksplorasi rumah mode *${activeBrand.name}* kategori *[ ${selectedGender || ''} ]* di halaman 19 HOUSES. Apakah terdapat koleksi *${activeBrand.name}* kategori *${selectedGender || ''}* pada Extended Vault Archive (668 Tipe Parfum Tambahan · Total 63 Merk: +342 SKU dari 19 Merk Web & +326 SKU dari 44 Merk Baru, di luar 83 Kurasi Utama)? Mohon informasi ketersediaan & penawaran harga privatnya.`
+      : locale === 'EN'
+      ? `Hello VORVAN Concierge, I am exploring *${activeBrand.name}* under category *[ ${localizedSelGender} ]* on the 19 HOUSES page. Is there a *${activeBrand.name}* *[ ${localizedSelGender} ]* selection available in your Extended Vault Archive (668 Extended Perfumes · 63 Total Brands)? Please advise on stock & private quotation.`
+      : locale === 'FR'
+      ? `Bonjour Conciergerie VORVAN, j’explore la maison *${activeBrand.name}* (catégorie *[ ${localizedSelGender} ]*) sur la page 19 HOUSES. Avez-vous une création *${activeBrand.name}* *[ ${localizedSelGender} ]* dans L’Archive Privée Étendue (668 références · 63 Maisons) ? Merci.`
+      : locale === 'AR'
+      ? `مرحباً كونسيرج VORVAN، أتصفح دار *${activeBrand.name}* في فئة *[ ${localizedSelGender} ]* ضمن 19 HOUSES. هل تتوفر إصدارات لهذه الفئة ضمن الأرشيف الموسع (668 عطراً · 63 داراً)؟ يرجى تزويدي بالتفاصيل والأسعار الخاصة.`
+      : `您好 VORVAN 礼宾部，我正在浏览 19 HOUSES 中的 *${activeBrand.name}*（类别：*[ ${localizedSelGender} ]*）。请问在扩展档案库（668 款追加香氛 · 63 个国际品牌）中是否有该类别款式？请提供现货与私人报价。`;
+  const emptyGenderWaUrl = `https://wa.me/${
+    (whatsappNumber || '628133866590').replace(/\D/g, '').replace(/^0/, '62') ||
+    '628133866590'
+  }?text=${encodeURIComponent(emptyGenderWaMessage)}`;
 
   return (
     <section
@@ -235,8 +252,8 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari parfum atau brand di 19 Houses (mis. Baccarat, Aventus, Bvlgari, Xerjoff)..."
-              aria-label="Cari parfum atau brand di 19 Houses"
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchAriaLabel}
               data-testid="houses-search-input"
               className="w-full h-[38px] pl-10 pr-9 rounded-xl bg-[#131218] border border-[#D4AF37]/40 focus:border-[#F5E6B8] focus:outline-none text-xs sm:text-sm text-white placeholder:text-zinc-400 transition-colors"
             />
@@ -244,7 +261,7 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Hapus pencarian"
+                aria-label={t.clearSearchAriaLabel}
                 data-testid="houses-search-clear-btn"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-zinc-400 hover:text-white cursor-pointer"
               >
@@ -331,7 +348,7 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
                 !isSearching && selectedGender === 'ALL' ? 'active' : ''
               }`}
             >
-              SEMUA
+              {locale === 'ID' ? 'SEMUA' : t.allRibbonLabel}
             </button>
 
             {genderOptions.map((g) => {
@@ -385,23 +402,28 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
                 <span className="font-brand not-italic font-semibold text-[#F5E6B8] tracking-[0.12em] text-xs sm:text-sm">
                   {activeBrand.name}
                 </span>{' '}
-                <span className="text-[#D8BE82]">({activeBrand.origin})</span> — Silakan ketuk kategori{' '}
+                <span className="text-[#D8BE82]">({activeBrand.origin})</span> —{' '}
+                {locale === 'ID'
+                  ? 'Silakan ketuk kategori'
+                  : t.awaitingHintBeforeBrand}{' '}
                 <strong className="font-brand not-italic text-[11px] text-[#F5E6B8] tracking-[0.08em]">
-                  SEMUA
+                  {locale === 'ID' ? 'SEMUA' : t.allRibbonLabel}
                 </strong>
                 ,{' '}
                 <strong className="font-brand not-italic text-[11px] text-[#F5E6B8] tracking-[0.08em]">
-                  GENTLEMAN
+                  {localizeGenderLabel('GENTLEMAN', locale)}
                 </strong>
                 ,{' '}
                 <strong className="font-brand not-italic text-[11px] text-[#F5E6B8] tracking-[0.08em]">
-                  FEMME
+                  {localizeGenderLabel('FEMME', locale)}
                 </strong>
-                , atau{' '}
+                , {locale === 'ID' ? 'atau' : t.awaitingHintOr}{' '}
                 <strong className="font-brand not-italic text-[11px] text-[#F5E6B8] tracking-[0.08em]">
-                  UNISEX
+                  {localizeGenderLabel('UNISEX', locale)}
                 </strong>{' '}
-                pada bar di atas untuk membuka etalase flacon.
+                {locale === 'ID'
+                  ? 'pada bar di atas untuk membuka etalase flacon.'
+                  : t.awaitingHintMiddle}
               </p>
             </div>
           )}
@@ -425,9 +447,9 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
                   ·
                 </span>
                 <span className="whitespace-nowrap inline-block">
-                  KATEGORI{' '}
+                  {locale === 'ID' ? 'KATEGORI' : t.emptyGenderCategoryLabel}{' '}
                   <span className="whitespace-nowrap inline-block">
-                    [ {selectedGender} ]
+                    [ {localizedSelGender} ]
                   </span>
                 </span>
               </div>
@@ -437,7 +459,7 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
               >
                 “{archiveT.emptyGenderNoticePrefix}
                 <span className="whitespace-nowrap inline-block font-semibold text-[#F5E6B8] not-italic">
-                  [ {selectedGender} ]
+                  [ {localizedSelGender} ]
                 </span>
                 {archiveT.emptyGenderNoticeSuffix}”
               </p>
@@ -472,7 +494,9 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
                   data-testid="empty-gender-see-all-btn"
                   className="btn-luxury-gold h-11 px-4 rounded-xl font-brand text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] flex items-center justify-center whitespace-nowrap cursor-pointer text-center"
                 >
-                  [ LIHAT SEMUA KOLEKSI ]
+                  {locale === 'ID'
+                    ? '[ LIHAT SEMUA KOLEKSI ]'
+                    : t.emptyGenderSeeAllBtn}
                 </button>
                 <a
                   href={emptyGenderWaUrl}
@@ -481,7 +505,9 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
                   data-testid="empty-gender-wa-btn"
                   className="h-11 px-4 rounded-xl bg-[#16151E] hover:bg-[#1E1C28] text-[#F5E6B8] border border-[#D4AF37]/55 hover:border-[#F5E6B8] font-brand text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] flex items-center justify-center whitespace-nowrap transition-all cursor-pointer no-underline text-center"
                 >
-                  [ TANYA CONCIERGE WA ]
+                  {locale === 'ID'
+                    ? '[ TANYA CONCIERGE WA ]'
+                    : t.emptyGenderWaBtn}
                 </a>
               </div>
             </div>
@@ -512,6 +538,7 @@ export const BrandHierarchyExplorer: React.FC<BrandHierarchyExplorerProps> = ({
                       fragrance={fragrance}
                       registeredEmail={registeredEmail}
                       locale={locale}
+                      fxRates={fxRates}
                       onOpenDossier={onOpenDossier}
                       onInquireFragrance={onInquireFragrance}
                     />

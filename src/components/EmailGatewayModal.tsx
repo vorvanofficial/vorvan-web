@@ -78,6 +78,7 @@ import {
   downloadOfficialPdfInvoice,
 } from '../utils/officialInvoicePdf';
 import { OfficialPdfInvoiceModal } from './OfficialPdfInvoiceModal';
+import { getTranslation, SupportedLocale } from '../i18n/translations';
 
 const ADMIN_COURIER_OPTIONS: ShippingMethodType[] = [
   'JNE',
@@ -116,6 +117,7 @@ interface EmailGatewayModalProps {
   isOpen: boolean;
   pendingFragrance?: { fragrance: FragranceItem; volume: string } | null;
   conciergeEmail?: string;
+  locale?: SupportedLocale;
   onClose: () => void;
   onSuccessRegister: (normalizedEmail: string) => void;
 }
@@ -124,6 +126,7 @@ export const EmailGatewayModal: React.FC<EmailGatewayModalProps> = ({
   isOpen,
   pendingFragrance,
   conciergeEmail = VORVAN_CONCIERGE_EMAIL,
+  locale = 'ID',
   onClose,
   onSuccessRegister,
 }) => {
@@ -132,11 +135,13 @@ export const EmailGatewayModal: React.FC<EmailGatewayModalProps> = ({
 
   if (!isOpen) return null;
 
+  const t = getTranslation(locale).emailGateway;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validateConciergeEmail(emailInput);
+    const check = validateConciergeEmail(emailInput, locale);
     if (!check.valid) {
-      setErrorMsg(check.error || 'Format alamat email belum sesuai.');
+      setErrorMsg(check.error || t.invalidEmailFallback);
       return;
     }
     setErrorMsg(null);
@@ -155,31 +160,28 @@ export const EmailGatewayModal: React.FC<EmailGatewayModalProps> = ({
           type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white cursor-pointer"
-          aria-label="Tutup Email Gateway"
+          aria-label="Close Email Gateway"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-2 text-xs text-[#E5C87E] uppercase tracking-[0.22em]">
           <Lock className="w-3.5 h-3.5 text-[#E5C87E]" />
-          <span>VORVAN PRIVATE CLIENT REGISTRY</span>
+          <span>{t.kicker}</span>
         </div>
 
         <h2
           id="email-gateway-title"
           className="mt-2 font-serif-luxury text-2xl sm:text-3xl font-semibold text-white"
         >
-          Akses Kuotasi Privat &amp; Katalog Concierge
+          {t.title}
         </h2>
 
-        <p className="mt-2 text-xs text-zinc-300 leading-relaxed">
-          Masukkan alamat email Anda satu kali (tanpa kata sandi) untuk membuka
-          jalur penawaran harga eksklusif WhatsApp &amp; Telegram VIP VORVAN.
-        </p>
+        <p className="mt-2 text-xs text-zinc-300 leading-relaxed">{t.desc}</p>
 
         {pendingFragrance && (
           <div className="mt-4 p-3.5 rounded-xl bg-[#0D0D0F] border border-[#D4AF37]/30 text-xs">
-            <span className="text-zinc-400 block">Melanjutkan Penawaran Untuk:</span>
+            <span className="text-zinc-400 block">{t.continuingFor}</span>
             <span className="text-[#F5E6B8] font-medium mt-0.5 block">
               {pendingFragrance.fragrance.house} — {pendingFragrance.fragrance.name} (
               {pendingFragrance.volume})
@@ -193,7 +195,7 @@ export const EmailGatewayModal: React.FC<EmailGatewayModalProps> = ({
               htmlFor="concierge-email-input"
               className="block text-xs uppercase tracking-wider text-zinc-300 mb-1.5"
             >
-              Alamat Email Klien
+              {t.emailLabel}
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -205,7 +207,7 @@ export const EmailGatewayModal: React.FC<EmailGatewayModalProps> = ({
                   setEmailInput(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="nama.anda@domain.com"
+                placeholder={t.emailPlaceholder}
                 className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/35 focus:border-[#E5C87E] text-sm text-white placeholder:text-zinc-600 outline-none"
                 autoFocus
               />
@@ -222,16 +224,16 @@ export const EmailGatewayModal: React.FC<EmailGatewayModalProps> = ({
             className="w-full py-3.5 px-5 rounded-xl btn-luxury-gold text-zinc-950 text-xs font-bold uppercase tracking-[0.18em] transition-colors cursor-pointer"
             data-testid="submit-concierge-email-btn"
           >
-            Buka Akses Concierge Sekarang
+            {t.submitBtn}
           </button>
         </form>
 
         <div className="mt-5 pt-4 border-t border-zinc-800/80 flex items-start gap-2 text-[11px] text-zinc-400">
           <Sparkles className="w-3.5 h-3.5 text-[#E5C87E] shrink-0 mt-0.5" />
           <span>
-            Log pendaftaran klien disinkronkan secara otomatis ke sistem email resmi{' '}
-            <strong className="text-[#F5E6B8]">{conciergeEmail}</strong> untuk
-            pengiriman Private Invoice &amp; nomor resi pengiriman.
+            {t.footerNoteBefore}{' '}
+            <strong className="text-[#F5E6B8]">{conciergeEmail}</strong>{' '}
+            {t.footerNoteAfter}
           </span>
         </div>
       </div>

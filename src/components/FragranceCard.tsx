@@ -4,16 +4,19 @@ import { FragranceItem } from '../types/fragrance';
 import {
   buildTelegramInquiryUrl,
   buildWhatsAppInquiryUrl,
-  formatIDRCurrency,
+  formatCurrency,
   resolveVorvanSkuPricing,
 } from '../utils/businessRules';
 import { FlaconArt } from './FlaconArt';
 import { getTranslation, SupportedLocale } from '../i18n/translations';
+import { FxRates } from '../utils/fxRates';
+import { localizeGenderLabel } from '../utils/fragranceTranslations';
 
 interface FragranceCardProps {
   fragrance: FragranceItem;
   registeredEmail?: string | null;
   locale?: SupportedLocale;
+  fxRates?: FxRates;
   onOpenDossier: (fragrance: FragranceItem, selectedVolume: string) => void;
   onInquireFragrance: (fragrance: FragranceItem, selectedVolume: string) => void;
 }
@@ -22,6 +25,7 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
   fragrance,
   registeredEmail,
   locale = 'ID',
+  fxRates,
   onOpenDossier,
   onInquireFragrance,
 }) => {
@@ -34,21 +38,28 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
     resolveVorvanSkuPricing(fragrance.id, undefined, selectedVolume) ||
     resolveVorvanSkuPricing(fragrance.name, undefined, selectedVolume);
   const retailPriceIDR = skuPricing?.retail || 4500000;
-  const formattedRetail = formatIDRCurrency(retailPriceIDR);
+  const formattedRetail = formatCurrency(retailPriceIDR, locale, fxRates);
   const displayVolume = selectedVolume;
+  const displayGender = localizeGenderLabel(fragrance.gender, locale);
 
   const whatsappUrl = buildWhatsAppInquiryUrl(
     fragrance,
     selectedVolume,
     undefined,
-    registeredEmail || undefined
+    registeredEmail || undefined,
+    undefined,
+    locale,
+    fxRates
   );
 
   const telegramUrl = buildTelegramInquiryUrl(
     fragrance,
     selectedVolume,
     undefined,
-    registeredEmail || undefined
+    registeredEmail || undefined,
+    undefined,
+    locale,
+    fxRates
   );
 
   const handleInquiryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -81,7 +92,7 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
           {/* Badge Gender Kompak di Pojok Kiri Atas */}
           <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-20 pointer-events-none">
             <span className="inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-black/80 backdrop-blur-xs border border-amber-500/40 text-amber-300 font-brand text-[8px] sm:text-[10px] font-semibold tracking-[0.12em] sm:tracking-[0.18em] uppercase shadow-md">
-              {fragrance.gender}
+              {displayGender}
             </span>
           </div>
 
@@ -170,7 +181,7 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
             data-testid={`retail-strikethrough-${fragrance.id}`}
           >
             <span className="font-latin-italic italic text-zinc-400">
-              Ritel Butik:
+              {locale === 'ID' ? 'Ritel Butik:' : t.retailBoutiqueLabel}
             </span>
             <span className="line-through decoration-[#D4AF37]/85 text-zinc-300 font-mono-tabular">
               {formattedRetail}
@@ -182,7 +193,7 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
             className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-[#18140C] border border-[#D4AF37]/45 font-brand text-[8.5px] sm:text-[10px] font-bold uppercase tracking-[0.06em] sm:tracking-[0.12em] text-[#E5C87E] whitespace-nowrap"
             data-testid={`privilege-badge-${fragrance.id}`}
           >
-            Privilege 20%–30% OFF
+            {locale === 'ID' ? 'Privilege 20%–30% OFF' : t.privilegeBadge}
           </span>
 
           {/* Teks Emas Tanya Harga Final via Concierge */}
@@ -190,7 +201,9 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
             className="font-latin-italic italic text-[10px] sm:text-[13px] font-semibold text-[#F5E6B8] leading-tight whitespace-nowrap m-0"
             data-testid={`inquire-final-price-label-${fragrance.id}`}
           >
-            Tanya Harga Final via Concierge
+            {locale === 'ID'
+              ? 'Tanya Harga Final via Concierge'
+              : t.inquireFinalPrice}
           </p>
         </div>
 
@@ -207,7 +220,9 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
             <span aria-hidden="true" className="text-[11px] sm:text-xs leading-none shrink-0">
               💬
             </span>
-            <span className="whitespace-nowrap">TANYA HARGA</span>
+            <span className="whitespace-nowrap">
+              {locale === 'ID' ? 'TANYA HARGA' : t.inquireBtnShort}
+            </span>
           </a>
 
           <a
@@ -215,8 +230,8 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleInquiryClick}
-            title="Tanya Harga via Telegram VIP (@vorvanofficial)"
-            aria-label={`Tanya Harga ${fragrance.name} via Telegram VIP`}
+            title={t.tgTooltip}
+            aria-label={`${t.tgTooltip} — ${fragrance.name}`}
             className="w-[38px] sm:w-[42px] min-h-[38px] sm:min-h-[42px] shrink-0 rounded-xl bg-[#0B0A0E]/95 hover:bg-[#171622] border border-[#D4AF37]/45 hover:border-[#F5E6B8] text-[#F5E6B8] hover:text-white transition-all active:scale-[0.99] flex items-center justify-center cursor-pointer no-underline"
             data-testid={`tg-inquire-${fragrance.id}`}
           >

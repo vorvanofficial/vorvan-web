@@ -40,6 +40,81 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
 
   const t = getTranslation(locale).preOrder;
 
+  const preOrderExtras: Record<
+    SupportedLocale,
+    {
+      directVault: string;
+      submittedNow: string;
+      ticketSaved: string;
+      ticketPrefix: string;
+      applicantPrefix: string;
+      requiredFallback: string;
+      clientPlaceholder: string;
+      variantPlaceholder: string;
+      notesPlaceholder: string;
+    }
+  > = {
+    ID: {
+      directVault: 'Direct Vault',
+      submittedNow: 'Baru Saja Tercatat di Meja Concierge',
+      ticketSaved: 'Tiket Pre-Order Tercatat di Sistem Concierge',
+      ticketPrefix: 'TIKET:',
+      applicantPrefix: 'Pemohon:',
+      requiredFallback: 'Mohon lengkapi seluruh kolom wajib.',
+      clientPlaceholder: 'Mis. Bpk. Adrian Kusuma',
+      variantPlaceholder: 'Mis. 1861 Naxos / Reflection 45',
+      notesPlaceholder:
+        'Contoh: Segel BNIB (Brand New in Box), sertakan opsi Private Invoice...',
+    },
+    EN: {
+      directVault: 'Direct Vault',
+      submittedNow: 'Just Logged at Concierge Desk',
+      ticketSaved: 'Pre-Order Ticket Recorded in Concierge System',
+      ticketPrefix: 'TICKET:',
+      applicantPrefix: 'Applicant:',
+      requiredFallback: 'Please complete all required fields.',
+      clientPlaceholder: 'e.g. Mr. Adrian Kusuma',
+      variantPlaceholder: 'e.g. 1861 Naxos / Reflection 45',
+      notesPlaceholder:
+        'Example: BNIB sealed, include Private Invoice settlement option...',
+    },
+    FR: {
+      directVault: 'Coffre Direct',
+      submittedNow: 'Enregistré au Bureau Conciergerie',
+      ticketSaved: 'Demande de Pré-Commande Enregistrée',
+      ticketPrefix: 'TICKET :',
+      applicantPrefix: 'Demandeur :',
+      requiredFallback: 'Veuillez compléter tous les champs obligatoires.',
+      clientPlaceholder: 'Ex. M. Adrian Kusuma',
+      variantPlaceholder: 'Ex. 1861 Naxos / Reflection 45',
+      notesPlaceholder:
+        'Exemple : Scellé BNIB, inclure l’option Facture Privée...',
+    },
+    AR: {
+      directVault: 'الخزانة المباشرة',
+      submittedNow: 'تم التسجيل الآن في مكتب الكونسيرج',
+      ticketSaved: 'تم تسجيل طلب الحجز المسبق في نظام الكونسيرج',
+      ticketPrefix: 'التذكرة:',
+      applicantPrefix: 'مقدم الطلب:',
+      requiredFallback: 'يرجى إكمال جميع الحقول المطلوبة.',
+      clientPlaceholder: 'مثال: السيد أدريان كوسوما',
+      variantPlaceholder: 'مثال: 1861 Naxos / Reflection 45',
+      notesPlaceholder: 'مثال: عبوة أصلية مختومة، مع إرفاق خيار الفاتورة الخاصة...',
+    },
+    ZH: {
+      directVault: '直采金库',
+      submittedNow: '已记录至礼宾专席',
+      ticketSaved: '预订申请工单已录入礼宾系统',
+      ticketPrefix: '工单号：',
+      applicantPrefix: '申请人：',
+      requiredFallback: '请填写所有必填项。',
+      clientPlaceholder: '例如：Adrian Kusuma 先生',
+      variantPlaceholder: '例如：1861 Naxos / Reflection 45',
+      notesPlaceholder: '示例：原装全新未拆封（BNIB），附带私人账单选项...',
+    },
+  };
+  const poExtra = preOrderExtras[locale] || preOrderExtras.ID;
+
   const handleSelectQuickPreset = (presetHouse: string, presetPerfume: string) => {
     setHouse(presetHouse);
     setFragranceName(presetPerfume);
@@ -48,14 +123,17 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
 
   const handleSubmitPreOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    const validation = validatePreOrderInput({
-      clientName,
-      whatsappNumber,
-      house,
-      fragranceName,
-    });
+    const validation = validatePreOrderInput(
+      {
+        clientName,
+        whatsappNumber,
+        house,
+        fragranceName,
+      },
+      locale
+    );
     if (!validation.valid) {
-      setErrorMsg(validation.error || 'Mohon lengkapi seluruh kolom wajib.');
+      setErrorMsg(validation.error || poExtra.requiredFallback);
       return;
     }
 
@@ -68,7 +146,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
       fragranceName: fragranceName.trim(),
       volume,
       notes: notes.trim(),
-      submittedAt: 'Baru Saja Tercatat di Meja Concierge',
+      submittedAt: poExtra.submittedNow,
     };
 
     setSubmissions((prev) => [newEntry, ...prev]);
@@ -80,6 +158,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
     fragranceName,
     volume,
     notes,
+    locale,
   });
 
   return (
@@ -159,7 +238,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
                             <span>{item.origin}</span>
                           </span>
                           <span className="font-latin-italic text-xs text-[#E5C87E]">
-                            Direct Vault
+                            {poExtra.directVault}
                           </span>
                         </div>
 
@@ -244,7 +323,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
                         type="text"
                         value={clientName}
                         onChange={(e) => setClientName(e.target.value)}
-                        placeholder="Mis. Bpk. Adrian Kusuma"
+                        placeholder={poExtra.clientPlaceholder}
                         className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/30 focus:border-[#E5C87E] text-sm text-white outline-none transition-colors"
                       />
                     </div>
@@ -295,7 +374,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
                         type="text"
                         value={fragranceName}
                         onChange={(e) => setFragranceName(e.target.value)}
-                        placeholder="Mis. 1861 Naxos / Reflection 45"
+                        placeholder={poExtra.variantPlaceholder}
                         className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/30 focus:border-[#E5C87E] text-sm text-white outline-none transition-colors"
                       />
                     </div>
@@ -339,7 +418,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
                       type="text"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Contoh: Segel BNIB (Brand New in Box), sertakan opsi Private Invoice..."
+                      placeholder={poExtra.notesPlaceholder}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/30 focus:border-[#E5C87E] text-sm text-white outline-none transition-colors"
                     />
                   </div>
@@ -381,7 +460,7 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
                   >
                     <p className="font-brand text-[10px] uppercase tracking-wider text-emerald-400 font-semibold flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>Tiket Pre-Order Tercatat di Sistem Concierge</span>
+                      <span>{poExtra.ticketSaved}</span>
                     </p>
                     {submissions.map((sub) => (
                       <div
@@ -389,14 +468,17 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
                         className="p-3.5 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/35 text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between font-mono-tabular text-[#E5C87E]">
-                          <span>TIKET: {sub.id}</span>
+                          <span>
+                            {poExtra.ticketPrefix} {sub.id}
+                          </span>
                           <span>{sub.submittedAt}</span>
                         </div>
                         <p className="text-white font-medium">
                           {sub.house} — {sub.fragranceName} ({sub.volume})
                         </p>
                         <p className="text-zinc-400">
-                          Pemohon: {sub.clientName} ({sub.whatsappNumber})
+                          {poExtra.applicantPrefix} {sub.clientName} (
+                          {sub.whatsappNumber})
                         </p>
                       </div>
                     ))}
@@ -449,11 +531,13 @@ export const PreOrderConciergeSection: React.FC<PreOrderConciergeSectionProps> =
 
 interface B2BWholesaleModalProps {
   isOpen: boolean;
+  locale?: SupportedLocale;
   onClose: () => void;
 }
 
 export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
   isOpen,
+  locale = 'ID',
   onClose,
 }) => {
   const [companyName, setCompanyName] = useState<string>('');
@@ -471,16 +555,29 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
 
   if (!isOpen) return null;
 
+  const tB2b = getTranslation(locale).b2bModal;
+  const volLabels: Record<SupportedLocale, [string, string, string]> = {
+    ID: ['10–25 Botol / Bulan', '25–50 Botol / Bulan', '50+ Botol / Kontrak Tahunan'],
+    EN: ['10–25 Bottles / Month', '25–50 Bottles / Month', '50+ Bottles / Annual Contract'],
+    FR: ['10–25 Flacons / Mois', '25–50 Flacons / Mois', '50+ Flacons / Contrat Annuel'],
+    AR: ['10–25 زجاجة / شهرياً', '25–50 زجاجة / شهرياً', '50+ زجاجة / عقد سنوي'],
+    ZH: ['10–25 瓶 / 月', '25–50 瓶 / 月', '50+ 瓶 / 年度合约'],
+  };
+  const vOpts = volLabels[locale] || volLabels.ID;
+
   const handleB2BSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validateB2BInput({
-      companyName,
-      contactPerson,
-      whatsappOrEmail,
-      city,
-    });
+    const check = validateB2BInput(
+      {
+        companyName,
+        contactPerson,
+        whatsappOrEmail,
+        city,
+      },
+      locale
+    );
     if (!check.valid) {
-      setErrorMsg(check.error || 'Mohon lengkapi seluruh data kemitraan.');
+      setErrorMsg(check.error || tB2b.errorFallback);
       return;
     }
 
@@ -493,7 +590,7 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
       city: city.trim(),
       partnershipTier,
       estimatedMonthlyVolume,
-      submittedAt: '25 Okt 2026 · Terkirim ke Divisi B2B VORVAN',
+      submittedAt: new Date().toLocaleDateString(),
     });
   };
 
@@ -509,20 +606,20 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs text-zinc-400 uppercase tracking-[0.18em]">
               <Briefcase className="w-4 h-4 text-zinc-200" />
-              <span>VORVAN TRADE & PRIVATE SOURCING</span>
+              <span>{tB2b.kicker}</span>
             </div>
             <h2
               id="b2b-modal-title"
               className="mt-1 font-serif-luxury text-2xl sm:text-3xl font-semibold text-white"
             >
-              Pendaftaran Kemitraan B2B Wholesale / Private Sourcing
+              {tB2b.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 text-zinc-400 hover:text-white cursor-pointer"
-            aria-label="Tutup Pendaftaran B2B"
+            aria-label={tB2b.cancelBtn}
           >
             <X className="w-5 h-5" />
           </button>
@@ -532,19 +629,31 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
           <div className="p-6 bg-[#0D0D0F] border border-zinc-700 space-y-4">
             <div className="flex items-center gap-2 text-emerald-400 text-sm font-semibold">
               <CheckCircle2 className="w-5 h-5" />
-              <span>Pengajuan Kemitraan B2B Berhasil Diterima ({submittedRecord.id})</span>
+              <span>
+                {tB2b.successTitlePrefix} ({submittedRecord.id})
+              </span>
             </div>
             <p className="text-sm text-zinc-300 leading-relaxed">
-              Terima kasih, <strong className="text-white">{submittedRecord.contactPerson}</strong> dari{' '}
-              <strong className="text-white">{submittedRecord.companyName}</strong> ({submittedRecord.city}). Tim Trade Director VORVAN akan mengirimkan katalog harga grosir (Tiered Allocation Sheet) ke{' '}
-              <span className="font-mono-tabular text-white">{submittedRecord.whatsappOrEmail}</span>.
+              {tB2b.successDesc1}{' '}
+              <strong className="text-white">
+                {submittedRecord.contactPerson}
+              </strong>{' '}
+              {tB2b.successDesc2}{' '}
+              <strong className="text-white">
+                {submittedRecord.companyName}
+              </strong>{' '}
+              ({submittedRecord.city}){tB2b.successDesc3}{' '}
+              <span className="font-mono-tabular text-white">
+                {submittedRecord.whatsappOrEmail}
+              </span>
+              .
             </p>
             <button
               type="button"
               onClick={onClose}
               className="px-5 py-2.5 bg-white text-zinc-950 text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
-              Selesai & Kembali
+              {tB2b.doneBtn}
             </button>
           </div>
         ) : (
@@ -555,14 +664,14 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   htmlFor="b2b-company"
                   className="block text-xs uppercase tracking-wider text-zinc-400 mb-1.5"
                 >
-                  Nama Butik / Perusahaan *
+                  {tB2b.companyLabel}
                 </label>
                 <input
                   id="b2b-company"
                   type="text"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="PT / Nama Bisnis Anda"
+                  placeholder={tB2b.companyPlaceholder}
                   className="w-full px-3.5 py-2.5 bg-[#0D0D0F] border border-zinc-700 focus:border-white text-sm text-white outline-none"
                 />
               </div>
@@ -571,14 +680,14 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   htmlFor="b2b-pic"
                   className="block text-xs uppercase tracking-wider text-zinc-400 mb-1.5"
                 >
-                  Nama Penanggung Jawab (PIC) *
+                  {tB2b.picLabel}
                 </label>
                 <input
                   id="b2b-pic"
                   type="text"
                   value={contactPerson}
                   onChange={(e) => setContactPerson(e.target.value)}
-                  placeholder="Nama Lengkap PIC"
+                  placeholder={tB2b.picPlaceholder}
                   className="w-full px-3.5 py-2.5 bg-[#0D0D0F] border border-zinc-700 focus:border-white text-sm text-white outline-none"
                 />
               </div>
@@ -590,14 +699,14 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   htmlFor="b2b-contact"
                   className="block text-xs uppercase tracking-wider text-zinc-400 mb-1.5"
                 >
-                  WhatsApp Bisnis / Email Korporat *
+                  {tB2b.contactLabel}
                 </label>
                 <input
                   id="b2b-contact"
                   type="text"
                   value={whatsappOrEmail}
                   onChange={(e) => setWhatsappOrEmail(e.target.value)}
-                  placeholder="0811xxxx / procurement@company.id"
+                  placeholder={tB2b.contactPlaceholder}
                   className="w-full px-3.5 py-2.5 bg-[#0D0D0F] border border-zinc-700 focus:border-white text-sm text-white outline-none"
                 />
               </div>
@@ -606,14 +715,14 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   htmlFor="b2b-city"
                   className="block text-xs uppercase tracking-wider text-zinc-400 mb-1.5"
                 >
-                  Kota Domisili *
+                  {tB2b.cityLabel}
                 </label>
                 <input
                   id="b2b-city"
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="Jakarta / Surabaya / Bali / Medan"
+                  placeholder={tB2b.cityPlaceholder}
                   className="w-full px-3.5 py-2.5 bg-[#0D0D0F] border border-zinc-700 focus:border-white text-sm text-white outline-none"
                 />
               </div>
@@ -625,7 +734,7 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   htmlFor="b2b-tier"
                   className="block text-xs uppercase tracking-wider text-zinc-400 mb-1.5"
                 >
-                  Kategori Kemitraan
+                  {tB2b.tierLabel}
                 </label>
                 <select
                   id="b2b-tier"
@@ -653,7 +762,7 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   htmlFor="b2b-volume"
                   className="block text-xs uppercase tracking-wider text-zinc-400 mb-1.5"
                 >
-                  Estimasi Kuantitas Bulanan
+                  {tB2b.volumeLabel}
                 </label>
                 <select
                   id="b2b-volume"
@@ -661,10 +770,10 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                   onChange={(e) => setEstimatedMonthlyVolume(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-[#0D0D0F] border border-zinc-700 focus:border-white text-sm text-white outline-none"
                 >
-                  <option value="10–25 Botol / Bulan">10–25 Botol / Bulan</option>
-                  <option value="25–50 Botol / Bulan">25–50 Botol / Bulan</option>
+                  <option value="10–25 Botol / Bulan">{vOpts[0]}</option>
+                  <option value="25–50 Botol / Bulan">{vOpts[1]}</option>
                   <option value="50+ Botol / Kontrak Tahunan">
-                    50+ Botol / Kontrak Tahunan
+                    {vOpts[2]}
                   </option>
                 </select>
               </div>
@@ -682,14 +791,14 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2.5 text-xs text-zinc-400 hover:text-white cursor-pointer"
               >
-                Batal
+                {tB2b.cancelBtn}
               </button>
               <button
                 type="submit"
                 className="px-6 py-3 bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold uppercase tracking-[0.14em] cursor-pointer"
                 data-testid="submit-b2b-btn"
               >
-                Kirim Pendaftaran Kemitraan B2B
+                {tB2b.submitBtn}
               </button>
             </div>
           </form>

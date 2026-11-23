@@ -4,12 +4,16 @@ import { CustomAdminOrder, PrivateInvoice } from '../types/fragrance';
 import {
   buildInvoiceFromCustomOrder,
   calculateInvoiceTotals,
+  formatCurrency,
   formatIDRCurrency,
+  formatIdrEquivalent,
   hasValidCourierAwb,
   isCodShippingMethod,
   resolveArchiveRefCode,
   resolveCourierMetadata,
 } from './businessRules';
+import { getTranslation, SupportedLocale } from '../i18n/translations';
+import { FxRates, normalizeFxRates } from './fxRates';
 
 export const PDF_RENDER_CONFIG = {
   scale: 4,
@@ -63,6 +67,8 @@ export interface OfficialPdfInvoiceData {
   grandTotalIDR: number;
   electronicAgreementTimestamp: string;
   paidTimestampLabel: string;
+  locale?: SupportedLocale;
+  fxRates?: FxRates;
 }
 
 export function getOfficialInvoicePdfFilename(invoiceId: string): string {
@@ -79,8 +85,14 @@ export function buildOfficialPdfInvoiceData(
     conciergeEmail?: string;
     hasProofUploaded?: boolean;
     agreedTimestamp?: string;
+    locale?: SupportedLocale;
+    fxRates?: FxRates;
   }
 ): OfficialPdfInvoiceData {
+  const locale: SupportedLocale = options?.locale || 'ID';
+  const fxRates = options?.fxRates
+    ? normalizeFxRates(options.fxRates)
+    : undefined;
   const isCustomOrder =
     'house' in source && 'fragranceName' in source && !('items' in source);
   const invoice: PrivateInvoice = isCustomOrder
@@ -98,9 +110,24 @@ export function buildOfficialPdfInvoiceData(
       rawCustom?.paymentProofUrl
   );
   const isPaid = invoice.status === 'PAID' || hasProof;
+
+  const statusLabelsPaid: Record<SupportedLocale, string> = {
+    ID: 'OFFICIAL PAID RECEIPT (LUNAS)',
+    EN: 'OFFICIAL PAID RECEIPT (SETTLED)',
+    FR: 'REÇU OFFICIEL ACQUITTÉ (PAYÉ)',
+    AR: 'إيصال سداد رسمي (مدفوع بالكامل)',
+    ZH: '官方已付款正式收据（已结清）',
+  };
+  const statusLabelsPending: Record<SupportedLocale, string> = {
+    ID: 'PROFORMA INVOICE (MENUNGGU PEMBAYARAN)',
+    EN: 'PROFORMA INVOICE (AWAITING PAYMENT)',
+    FR: 'FACTURE PROFORMA (EN ATTENTE DE PAIEMENT)',
+    AR: 'فاتورة مبدئية (بانتظار السداد)',
+    ZH: '形式账单（等待付款）',
+  };
   const statusStampLabel = isPaid
-    ? 'OFFICIAL PAID RECEIPT (LUNAS)'
-    : 'PROFORMA INVOICE (MENUNGGU PEMBAYARAN)';
+    ? statusLabelsPaid[locale]
+    : statusLabelsPending[locale];
 
   const isCod =
     typeof invoice.isCOD === 'boolean'
@@ -115,9 +142,23 @@ export function buildOfficialPdfInvoiceData(
     invoice.awbNumber || ''
   );
 
+  const codCourierLabels: Record<SupportedLocale, string> = {
+    ID: 'Kurir VIP COD Internal VORVAN',
+    EN: 'VORVAN Internal VIP COD Courier',
+    FR: 'Coursier VIP COD Interne VORVAN',
+    AR: 'مندوب VORVAN VIP الداخلي للتسليم المباشر',
+    ZH: 'VORVAN 内部 VIP 面交专员',
+  };
+  const expPrefixLabels: Record<SupportedLocale, string> = {
+    ID: 'Ekspedisi',
+    EN: 'Courier',
+    FR: 'Transporteur',
+    AR: 'شركة الشحن',
+    ZH: '承运快递',
+  };
   const courierDisplay = isCod
-    ? 'Kurir VIP COD Internal VORVAN'
-    : `Ekspedisi ${courierMeta.displayName}`;
+    ? codCourierLabels[locale]
+    : `${expPrefixLabels[locale]} ${courierMeta.displayName}`;
 
   const rawResi = (
     rawCustom
@@ -131,11 +172,27 @@ export function buildOfficialPdfInvoiceData(
       : invoice.awbNumber || ''
   ).trim();
 
+  const codResiLabels: Record<SupportedLocale, string> = {
+    ID: 'VIP COD Hand-Delivery (Tanpa Resi Ekspedisi)',
+    EN: 'VIP COD Hand-Delivery (No Expedition AWB)',
+    FR: 'Remise en Main Propre VIP (Sans Bordereau)',
+    AR: 'تسليم VIP مباشر (بدون بوليصة شحن)',
+    ZH: 'VIP 当面专送（无需快递单号）',
+  };
+  const pendingResiLabels: Record<SupportedLocale, string> = {
+    ID: 'Menunggu Input Nomor Resi',
+    EN: 'Awaiting Tracking Number Input',
+    FR: 'En attente du numéro de suivi',
+    AR: 'بانتظار إدخال رقم الشحنة',
+    ZH: '等待录入物流单号',
+  };
   const resiDisplay = isCod
-    ? 'VIP COD Hand-Delivery (Tanpa Resi Ekspedisi)'
-    : rawResi || 'Menunggu Input Nomor Resi';
+    ? codResiLabels[locale]
+    : rawResi || pendingResiLabels[locale];
 
-  const methodAndResiLine = `${courierDisplay} — Resi: ${resiDisplay}`;
+  const methodAndResiLine = `${courierDisplay} — ${
+    locale === 'ID' ? 'Resi' : locale === 'FR' ? 'Suivi' : 'AWB'
+  }: ${resiDisplay}`;
 
   const totalUnits = Math.max(
     1,
@@ -195,11 +252,18 @@ export function buildOfficialPdfInvoiceData(
   });
 
   const cleanInvoiceId = invoice.invoiceId.trim().toUpperCase();
+  const phoneFallbackLabels: Record<SupportedLocale, string> = {
+    ID: 'Tercatat di Vault Concierge',
+    EN: 'Recorded in Vault Concierge',
+    FR: 'Enregistré au Coffre Conciergerie',
+    AR: 'مسجل لدى كونسيرج الخزانة',
+    ZH: '已记录于金库礼宾档案',
+  };
   const buyerPhone = (
     invoice.buyerPhone ||
     rawCustom?.buyerPhone ||
     invoice.buyerPhoneMasked ||
-    'Tercatat di Vault Concierge'
+    phoneFallbackLabels[locale]
   ).trim();
   const buyerEmail = (
     invoice.buyerEmail ||
@@ -213,11 +277,29 @@ export function buildOfficialPdfInvoiceData(
     ''
   ).trim();
 
+  const expiresFallbackLabels: Record<SupportedLocale, string> = {
+    ID: '24 Jam Sejak Diterbitkan',
+    EN: '24 Hours from Issuance',
+    FR: '24 Heures après Émission',
+    AR: '24 ساعة من تاريخ الإصدار',
+    ZH: '自签发之时起 24 小时内有效',
+  };
+  const shippingDefaultLabels: Record<SupportedLocale, string> = {
+    ID: 'Pengiriman Berasuransi & Double-Wall Thermal Box',
+    EN: 'Insured Express & Double-Wall Thermal Box',
+    FR: 'Livraison Assurée & Coffret Thermique Double Paroi',
+    AR: 'شحن مؤمّن وصندوق عازل مزدوج الجدار',
+    ZH: '全额保价快递与双层隔热防护礼盒',
+  };
+
   return {
     invoiceId: cleanInvoiceId,
     filename: getOfficialInvoicePdfFilename(cleanInvoiceId),
     createdAt: invoice.createdAt,
-    expiresAt: invoice.expiresAt || '24 Jam Sejak Diterbitkan',
+    expiresAt:
+      !invoice.expiresAt || invoice.expiresAt === '24 Jam Sejak Diterbitkan'
+        ? expiresFallbackLabels[locale]
+        : invoice.expiresAt,
     conciergeEmail: (
       options?.conciergeEmail || 'vorvanlifestyle@gmail.com'
     ).trim(),
@@ -229,8 +311,7 @@ export function buildOfficialPdfInvoiceData(
     buyerAddress: invoice.buyerCity,
     isCod,
     courierDisplay,
-    shippingZoneLabel:
-      invoice.shippingLabel || 'Pengiriman Berasuransi & Double-Wall Thermal Box',
+    shippingZoneLabel: invoice.shippingLabel || shippingDefaultLabels[locale],
     resiDisplay,
     methodAndResiLine,
     items: lineItems,
@@ -244,6 +325,8 @@ export function buildOfficialPdfInvoiceData(
     electronicAgreementTimestamp: agreedTime,
     paidTimestampLabel:
       invoice.paymentProofUploadedAt || invoice.paidAt || '',
+    locale,
+    fxRates,
   };
 }
 
@@ -449,6 +532,15 @@ export function renderOfficialInvoiceCanvas(
   const H = PDF_RENDER_CONFIG.logicalHeight;
   const scale = PDF_RENDER_CONFIG.scale;
 
+  const locale: SupportedLocale = data.locale || 'ID';
+  const fxRates = data.fxRates;
+  const pdfT = getTranslation(locale).officialPdf;
+  const isForeign = locale !== 'ID';
+  const fmtPrimary = (idr: number) =>
+    locale === 'ID'
+      ? formatIDRCurrency(idr)
+      : formatCurrency(idr, locale, fxRates);
+
   const canvas = document.createElement('canvas');
   canvas.width = W * scale;
   canvas.height = H * scale;
@@ -523,7 +615,13 @@ export function renderOfficialInvoiceCanvas(
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 8.5px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('DOKUMEN TAGIHAN RESMI (OFFICIAL INVOICE)', marginX, y);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'DOKUMEN TAGIHAN RESMI (OFFICIAL INVOICE)'
+      : pdfT.docKicker.toUpperCase(),
+    marginX,
+    y
+  );
 
   y += 22;
   ctx.fillStyle = '#141218';
@@ -533,9 +631,17 @@ export function renderOfficialInvoiceCanvas(
   y += 16;
   ctx.fillStyle = '#3F3B47';
   ctx.font = '9.5px Arial, sans-serif';
-  ctx.fillText(`Tanggal Terbit : ${data.createdAt}`, marginX, y);
+  ctx.fillText(
+    `${locale === 'ID' ? 'Tanggal Terbit :' : pdfT.issuedPrefix} ${data.createdAt}`,
+    marginX,
+    y
+  );
   y += 14;
-  ctx.fillText(`Berlaku Hingga : ${data.expiresAt}`, marginX, y);
+  ctx.fillText(
+    `${locale === 'ID' ? 'Berlaku Hingga :' : pdfT.validPrefix} ${data.expiresAt}`,
+    marginX,
+    y
+  );
 
   // Right-side Status Stamp Badge
   const badgeW = 285;
@@ -559,7 +665,13 @@ export function renderOfficialInvoiceCanvas(
   ctx.textAlign = 'center';
   ctx.fillStyle = data.isPaid ? '#135E38' : '#7D5410';
   ctx.font = 'bold 7.5px Arial, sans-serif';
-  ctx.fillText('STATUS OTORISASI DOKUMEN', badgeX + badgeW / 2, badgeY + 17);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'STATUS OTORISASI DOKUMEN'
+      : pdfT.statusAuthTitle.toUpperCase(),
+    badgeX + badgeW / 2,
+    badgeY + 17
+  );
   ctx.font = 'bold 10.5px Arial, sans-serif';
   ctx.fillText(data.statusStampLabel, badgeX + badgeW / 2, badgeY + 34);
   ctx.restore();
@@ -595,7 +707,13 @@ export function renderOfficialInvoiceCanvas(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 8px Arial, sans-serif';
-  ctx.fillText('DITERBITKAN UNTUK (PRIVATE BUYER)', marginX + 12, ly);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'DITERBITKAN UNTUK (PRIVATE BUYER)'
+      : pdfT.issuedForTitle.toUpperCase(),
+    marginX + 12,
+    ly
+  );
 
   ly += 7;
   ctx.strokeStyle = '#EFE3C6';
@@ -621,7 +739,19 @@ export function renderOfficialInvoiceCanvas(
   ly += 16;
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 7.5px Arial, sans-serif';
-  ctx.fillText('ALAMAT PENGIRIMAN:', marginX + 12, ly);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'ALAMAT PENGIRIMAN:'
+      : locale === 'FR'
+      ? 'ADRESSE DE LIVRAISON :'
+      : locale === 'AR'
+      ? 'عنوان التوصيل:'
+      : locale === 'ZH'
+      ? '收货地址：'
+      : 'SHIPPING ADDRESS:',
+    marginX + 12,
+    ly
+  );
 
   ly += 13;
   ctx.fillStyle = '#1F1D26';
@@ -643,7 +773,13 @@ export function renderOfficialInvoiceCanvas(
   let ry = y + 18;
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 8px Arial, sans-serif';
-  ctx.fillText('METODE PENGIRIMAN & LOGISTIK RESMI', rightX + 12, ry);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'METODE PENGIRIMAN & LOGISTIK RESMI'
+      : pdfT.shippingMethodTitle.toUpperCase(),
+    rightX + 12,
+    ry
+  );
 
   ry += 7;
   ctx.strokeStyle = '#EFE3C6';
@@ -669,7 +805,13 @@ export function renderOfficialInvoiceCanvas(
   ry += 9;
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 7.5px Arial, sans-serif';
-  ctx.fillText('NOMOR RESI PENGIRIMAN:', rightX + 12, ry);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'NOMOR RESI PENGIRIMAN:'
+      : pdfT.trackingNoTitle.toUpperCase(),
+    rightX + 12,
+    ry
+  );
 
   ry += 14;
   ctx.fillStyle = '#141218';
@@ -684,7 +826,13 @@ export function renderOfficialInvoiceCanvas(
   ctx.fillStyle = '#141218';
   ctx.font = 'bold 9.5px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('RINCIAN VALUASI & ALOKASI KOLEKSI RESMI', marginX, y);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'RINCIAN VALUASI & ALOKASI KOLEKSI RESMI'
+      : pdfT.valuationSectionTitle.toUpperCase(),
+    marginX,
+    y
+  );
 
   y += 9;
   const tableHeaderH = 28;
@@ -701,19 +849,39 @@ export function renderOfficialInvoiceCanvas(
   ctx.fillStyle = '#F2DBA0';
   ctx.font = 'bold 8px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('DESKRIPSI KOLEKSI', colDescX, y + 17);
+  ctx.fillText(
+    locale === 'ID' ? 'DESKRIPSI KOLEKSI' : pdfT.colDesc.toUpperCase(),
+    colDescX,
+    y + 17
+  );
   ctx.textAlign = 'center';
-  ctx.fillText('QTY', colQtyX, y + 17);
+  ctx.fillText(
+    locale === 'ID' ? 'QTY' : pdfT.colQty.toUpperCase(),
+    colQtyX,
+    y + 17
+  );
   ctx.textAlign = 'right';
-  ctx.fillText('RITEL BUTIK', colRetailX, y + 17);
-  ctx.fillText('PRIVILEGE KURASI', colDiscX, y + 17);
-  ctx.fillText('HARGA KURASI', colNetX, y + 17);
+  ctx.fillText(
+    locale === 'ID' ? 'RITEL BUTIK' : pdfT.colRetail.toUpperCase(),
+    colRetailX,
+    y + 17
+  );
+  ctx.fillText(
+    locale === 'ID' ? 'PRIVILEGE KURASI' : pdfT.colPrivilege.toUpperCase(),
+    colDiscX,
+    y + 17
+  );
+  ctx.fillText(
+    locale === 'ID' ? 'HARGA KURASI' : pdfT.colCuratedPrice.toUpperCase(),
+    colNetX,
+    y + 17
+  );
 
   y += tableHeaderH + 2;
 
   for (const item of data.items) {
     const descLines = wrapCanvasText(ctx, item.description, 295);
-    const rowH = Math.max(46, 24 + descLines.length * 13);
+    const rowH = Math.max(isForeign ? 52 : 46, 26 + descLines.length * 13);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(marginX, y, contentW, rowH);
@@ -735,7 +903,9 @@ export function renderOfficialInvoiceCanvas(
     ctx.fillStyle = '#6B6475';
     ctx.font = '8px Arial, sans-serif';
     ctx.fillText(
-      `${item.concentration} · Kode Arsip: ${item.archiveCode}`,
+      `${item.concentration} · ${
+        locale === 'ID' ? 'Kode Arsip' : 'Archive Ref'
+      }: ${item.archiveCode}`,
       colDescX,
       iy + 1
     );
@@ -750,7 +920,7 @@ export function renderOfficialInvoiceCanvas(
     ctx.textAlign = 'right';
     ctx.fillStyle = '#736D7C';
     ctx.font = '9.2px "Courier New", monospace';
-    const retailStr = formatIDRCurrency(item.retailLineIDR);
+    const retailStr = fmtPrimary(item.retailLineIDR);
     ctx.fillText(retailStr, colRetailX, y + 21);
     const rWidth = ctx.measureText(retailStr).width;
     ctx.strokeStyle = '#9992A3';
@@ -763,21 +933,30 @@ export function renderOfficialInvoiceCanvas(
     // Privilege Kurasi VORVAN
     ctx.fillStyle = '#166534';
     ctx.font = 'bold 8.5px Arial, sans-serif';
-    ctx.fillText(`Diskon ${item.discountPct}%`, colDiscX, y + 17);
+    ctx.fillText(
+      `${locale === 'ID' ? 'Diskon' : pdfT.discountWord} ${item.discountPct}%`,
+      colDiscX,
+      y + 17
+    );
     ctx.font = '8.5px "Courier New", monospace';
-    ctx.fillText(`-${formatIDRCurrency(item.discountIDR)}`, colDiscX, y + 29);
+    ctx.fillText(`-${fmtPrimary(item.discountIDR)}`, colDiscX, y + 29);
 
     // Curated Price
     ctx.fillStyle = '#141218';
     ctx.font = 'bold 10.5px "Courier New", monospace';
-    ctx.fillText(formatIDRCurrency(item.curatedLineIDR), colNetX, y + 21);
+    ctx.fillText(fmtPrimary(item.curatedLineIDR), colNetX, y + 21);
+    if (isForeign) {
+      ctx.fillStyle = '#6B6475';
+      ctx.font = '7.5px "Courier New", monospace';
+      ctx.fillText(formatIdrEquivalent(item.curatedLineIDR), colNetX, y + 34);
+    }
 
     y += rowH;
   }
 
   // Summary Breakdown Block (Right-Aligned Luxury Ledger)
   y += 16;
-  const ledgerW = 385;
+  const ledgerW = 395;
   const ledgerX = W - marginX - ledgerW;
 
   const drawLedgerRow = (
@@ -785,61 +964,89 @@ export function renderOfficialInvoiceCanvas(
     value: string,
     valueColor = '#141218',
     labelColor = '#4B4652',
-    isBold = false
+    isBold = false,
+    idrSubValue?: string
   ) => {
     ctx.textAlign = 'left';
     ctx.fillStyle = labelColor;
-    ctx.font = `${isBold ? 'bold ' : ''}9.2px Arial, sans-serif`;
+    ctx.font = `${isBold ? 'bold ' : ''}9px Arial, sans-serif`;
     ctx.fillText(label, ledgerX + 8, y);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = valueColor;
-    ctx.font = `${isBold ? 'bold ' : ''}9.8px "Courier New", monospace`;
+    ctx.font = `${isBold ? 'bold ' : ''}9.6px "Courier New", monospace`;
     ctx.fillText(value, W - marginX - 8, y);
-    y += 17;
+    if (idrSubValue && isForeign) {
+      ctx.fillStyle = '#6B6475';
+      ctx.font = '7.3px "Courier New", monospace';
+      ctx.fillText(idrSubValue, W - marginX - 8, y + 9.5);
+      y += 22;
+    } else {
+      y += 17;
+    }
   };
 
   drawLedgerRow(
-    'Harga Ritel Butik Resmi (Pembanding)',
-    formatIDRCurrency(data.retailTotalIDR),
+    locale === 'ID'
+      ? 'Harga Ritel Butik Resmi (Pembanding)'
+      : pdfT.retailCompareLabel,
+    fmtPrimary(data.retailTotalIDR),
     '#6B6475',
-    '#4B4652'
+    '#4B4652',
+    false,
+    formatIdrEquivalent(data.retailTotalIDR)
   );
   drawLedgerRow(
-    `Privilege Kurasi VORVAN (Diskon ${data.curationDiscountPct}%)`,
-    `- ${formatIDRCurrency(data.curationDiscountIDR)}`,
+    `${locale === 'ID' ? 'Privilege Kurasi VORVAN' : pdfT.vorvanPrivilegePrefix} (${
+      locale === 'ID' ? 'Diskon' : pdfT.discountWord
+    } ${data.curationDiscountPct}%)`,
+    `- ${fmtPrimary(data.curationDiscountIDR)}`,
     '#166534',
     '#8F6A23',
     true
   );
   drawLedgerRow(
-    'Subtotal Nilai Koleksi Terkurasi',
-    formatIDRCurrency(data.itemsSubtotalIDR),
+    locale === 'ID'
+      ? 'Subtotal Nilai Koleksi Terkurasi'
+      : pdfT.subtotalCuratedLabel,
+    fmtPrimary(data.itemsSubtotalIDR),
     '#141218',
     '#141218',
-    true
+    true,
+    formatIdrEquivalent(data.itemsSubtotalIDR)
   );
   if (data.extraDiscountIDR > 0) {
     drawLedgerRow(
-      'Voucher Tambahan / Ekstra Privilese VIP',
-      `- ${formatIDRCurrency(data.extraDiscountIDR)}`,
+      locale === 'ID'
+        ? 'Voucher Tambahan / Ekstra Privilese VIP'
+        : pdfT.extraVoucherLabel,
+      `- ${fmtPrimary(data.extraDiscountIDR)}`,
       '#166534',
       '#8F6A23',
-      true
+      true,
+      formatIdrEquivalent(data.extraDiscountIDR)
     );
   }
   drawLedgerRow(
-    'Ongkos Kirim Berasuransi & Packaging Protektif',
+    locale === 'ID'
+      ? 'Ongkos Kirim Berasuransi & Packaging Protektif'
+      : pdfT.shippingInsuranceLabel,
     data.shippingInsuranceIDR === 0
-      ? 'COMPLIMENTARY (Rp 0)'
-      : formatIDRCurrency(data.shippingInsuranceIDR),
+      ? locale === 'ID'
+        ? 'COMPLIMENTARY (Rp 0)'
+        : pdfT.complimentaryLabel
+      : fmtPrimary(data.shippingInsuranceIDR),
     data.shippingInsuranceIDR === 0 ? '#166534' : '#141218',
-    '#4B4652'
+    '#4B4652',
+    false,
+    data.shippingInsuranceIDR > 0
+      ? formatIdrEquivalent(data.shippingInsuranceIDR)
+      : undefined
   );
 
   // Grand Total Highlight Bar
   y += 4;
-  drawRoundedRect(ctx, ledgerX, y, ledgerW, 38, 6);
+  drawRoundedRect(ctx, ledgerX, y, ledgerW, isForeign ? 46 : 38, 6);
   ctx.fillStyle = '#15131B';
   ctx.fill();
   ctx.lineWidth = 1.4;
@@ -849,12 +1056,31 @@ export function renderOfficialInvoiceCanvas(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#F2DBA0';
   ctx.font = 'bold 10px Arial, sans-serif';
-  ctx.fillText('TOTAL TAGIHAN RESMI', ledgerX + 12, y + 22);
+  ctx.fillText(
+    locale === 'ID'
+      ? 'TOTAL TAGIHAN RESMI'
+      : pdfT.officialTotalLabel.toUpperCase(),
+    ledgerX + 12,
+    y + (isForeign ? 20 : 22)
+  );
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 14.5px "Courier New", monospace';
-  ctx.fillText(formatIDRCurrency(data.grandTotalIDR), W - marginX - 12, y + 23);
+  ctx.fillText(
+    fmtPrimary(data.grandTotalIDR),
+    W - marginX - 12,
+    y + (isForeign ? 21 : 23)
+  );
+  if (isForeign) {
+    ctx.fillStyle = '#D8BE82';
+    ctx.font = '8.5px "Courier New", monospace';
+    ctx.fillText(
+      formatIdrEquivalent(data.grandTotalIDR),
+      W - marginX - 12,
+      y + 36
+    );
+  }
 
   // 6. FOOTER LEGAL & STEMPEL KURASI DIGITAL (BAWAH DOKUMEN)
   const footerTopY = Math.max(y + 62, H - 256);
@@ -873,15 +1099,21 @@ export function renderOfficialInvoiceCanvas(
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 9px Arial, sans-serif';
   ctx.fillText(
-    'CATATAN LEGAL, STANDAR KURASI & GARANSI LAYANAN VORVAN',
+    locale === 'ID'
+      ? 'CATATAN LEGAL, STANDAR KURASI & GARANSI LAYANAN VORVAN'
+      : pdfT.legalFooterTitle.toUpperCase(),
     marginX,
     fy
   );
 
   fy += 17;
   const agreementText = data.electronicAgreementTimestamp
-    ? `Persetujuan Elektronik Pembeli: Tercatat SAH pada ${data.electronicAgreementTimestamp}`
-    : 'Persetujuan Elektronik Pembeli: Menunggu centang persetujuan Syarat & Ketentuan pada Portal Invoice VORVAN';
+    ? locale === 'ID'
+      ? `Persetujuan Elektronik Pembeli: Tercatat SAH pada ${data.electronicAgreementTimestamp}`
+      : `${pdfT.buyerConsentRecordedPrefix} ${data.electronicAgreementTimestamp}`
+    : locale === 'ID'
+    ? 'Persetujuan Elektronik Pembeli: Menunggu centang persetujuan Syarat & Ketentuan pada Portal Invoice VORVAN'
+    : pdfT.buyerConsentPending;
   ctx.fillStyle = data.electronicAgreementTimestamp ? '#166534' : '#6B4E16';
   ctx.font = 'bold 8.8px Arial, sans-serif';
   for (const line of wrapCanvasText(ctx, agreementText, legalMaxW)) {
@@ -890,11 +1122,18 @@ export function renderOfficialInvoiceCanvas(
   }
 
   fy += 6;
-  const legalClauses = [
-    '1. Direct International Curation: Setiap unit dikurasi langsung dari jalur arsip internasional resmi dengan inspeksi segel Vault berlapis & pengecekan fisik menyeluruh sebelum pengiriman.',
-    '2. Garansi Unboxing 360° Tanpa Jeda (1x24 Jam): Klaim kerusakan fisik, kebocoran botol, atau ketidaksesuaian pesanan wajib disertai rekaman video unboxing utuh 360° tanpa jeda/potongan sejak segel paket dibuka dalam batas waktu 1x24 jam.',
-    '3. Kebijakan Final Sale: Demi higienitas dan integritas koleksi mewah, seluruh transaksi bersifat Final Sale & Non-Retur untuk perubahan pikiran maupun penilaian selera aroma yang bersifat subjektif.',
-  ];
+  const legalClauses =
+    locale === 'ID'
+      ? [
+          '1. Direct International Curation: Setiap unit dikurasi langsung dari jalur arsip internasional resmi dengan inspeksi segel Vault berlapis & pengecekan fisik menyeluruh sebelum pengiriman.',
+          '2. Garansi Unboxing 360° Tanpa Jeda (1x24 Jam): Klaim kerusakan fisik, kebocoran botol, atau ketidaksesuaian pesanan wajib disertai rekaman video unboxing utuh 360° tanpa jeda/potongan sejak segel paket dibuka dalam batas waktu 1x24 jam.',
+          '3. Kebijakan Final Sale: Demi higienitas dan integritas koleksi mewah, seluruh transaksi bersifat Final Sale & Non-Retur untuk perubahan pikiran maupun penilaian selera aroma yang bersifat subjektif.',
+        ]
+      : [
+          `${pdfT.legalNote1Title} ${pdfT.legalNote1Body}`,
+          `${pdfT.legalNote2Title} ${pdfT.legalNote2Body}`,
+          `${pdfT.legalNote3Title} ${pdfT.legalNote3Body}`,
+        ];
 
   ctx.fillStyle = '#332F3B';
   ctx.font = '8.3px Arial, sans-serif';
@@ -915,7 +1154,7 @@ export function renderOfficialInvoiceCanvas(
     sealRadius
   );
 
-  // Bottom signature / authenticity line
+  // Bottom signature / curation verification line
   ctx.textAlign = 'center';
   ctx.fillStyle = '#8F6A23';
   ctx.font = 'bold 7.5px Arial, sans-serif';

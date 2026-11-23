@@ -27,6 +27,7 @@ import {
   lookupTrackingOrder,
   resolveCourierMetadata,
 } from '../utils/businessRules';
+import { getTranslation, SupportedLocale } from '../i18n/translations';
 
 interface BinderbyteHistoryItem {
   date: string;
@@ -61,6 +62,7 @@ interface OrderTrackingViewProps {
   smartOrder?: CustomAdminOrder | null;
   customOrders?: CustomAdminOrder[];
   settings?: VorvanSiteSettings;
+  locale?: SupportedLocale;
   onBackToCatalog: () => void;
   onOpenInvoice: (invoiceId: string) => void;
   onRefreshFromCloud?: () =>
@@ -74,10 +76,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
   smartOrder,
   customOrders,
   settings,
+  locale = 'ID',
   onBackToCatalog,
   onOpenInvoice,
   onRefreshFromCloud,
 }) => {
+  const t = getTranslation(locale).tracking;
   const [searchInput, setSearchInput] = useState<string>(
     initialQuery || smartOrder?.awbNumber || smartOrder?.invoiceId || ''
   );
@@ -138,7 +142,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
       if (routeKeyChanged) {
         setSearchInput(cleanInitial);
       }
-      const found = lookupTrackingOrder(cleanInitial, customOrders, smartOrder);
+      const found = lookupTrackingOrder(
+        cleanInitial,
+        customOrders,
+        smartOrder,
+        locale
+      );
       if (found) {
         setSubmittedQuery((prev) =>
           prev === cleanInitial ? prev : cleanInitial
@@ -147,7 +156,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
       } else {
         setSubmittedQuery((prev) => (prev === '' ? prev : ''));
         setNotFoundError(
-          `Data pengiriman untuk kode "${cleanInitial.toUpperCase()}" tidak ditemukan. Pastikan Nomor Resi atau Kode Invoice sesuai dengan yang dikirimkan oleh Concierge VORVAN.`
+          `${t.notFoundPrefix}${cleanInitial.toUpperCase()}${t.notFoundSuffix}`
         );
       }
     } else if (smartOrder) {
@@ -178,16 +187,21 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
       .trim()
       .toUpperCase();
     if (!candidate) return;
-    const found = lookupTrackingOrder(candidate, customOrders, smartOrder);
+    const found = lookupTrackingOrder(
+      candidate,
+      customOrders,
+      smartOrder,
+      locale
+    );
     if (found) {
       setSubmittedQuery(candidate);
       setNotFoundError(null);
     }
-  }, [customOrders, smartOrder, initialQuery, lastAttemptedQuery, notFoundError]);
+  }, [customOrders, smartOrder, initialQuery, lastAttemptedQuery, notFoundError, locale]);
 
   const activeRecord: TrackingRecord | null =
     (submittedQuery || smartOrder) && !notFoundError
-      ? lookupTrackingOrder(submittedQuery, customOrders, smartOrder)
+      ? lookupTrackingOrder(submittedQuery, customOrders, smartOrder, locale)
       : null;
 
   const courierMeta = activeRecord
@@ -214,31 +228,41 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
     ? ''
     : resolvedCondition === 'A_UNPAID'
     ? activeRecord.isCodFaceToFace
-      ? 'STATUS: MENUNGGU KONFIRMASI JADWAL COD'
-      : 'STATUS: MENUNGGU PEMBAYARAN'
+      ? locale === 'ID'
+        ? 'STATUS: MENUNGGU KONFIRMASI JADWAL COD'
+        : t.topBadgeA_Cod
+      : locale === 'ID'
+      ? 'STATUS: MENUNGGU PEMBAYARAN'
+      : t.topBadgeA_Exp
     : resolvedCondition === 'B_PAID_PACKING'
-    ? 'STATUS: PEMBAYARAN DITERIMA · SEDANG DIKEMAS'
+    ? locale === 'ID'
+      ? 'STATUS: PEMBAYARAN DITERIMA · SEDANG DIKEMAS'
+      : t.topBadgeB
     : resolvedCondition === 'D_DELIVERED'
     ? activeRecord.isCodFaceToFace
-      ? 'VIP HAND-DELIVERY (COD) · DELIVERED'
-      : `RESI ASLI (${dynamicCourierName}): ${activeRecord.awbNumber} · DELIVERED`
+      ? t.topBadgeD_Cod
+      : `${t.topBadgeD_ExpPrefix} (${dynamicCourierName}): ${activeRecord.awbNumber} · DELIVERED`
     : activeRecord.isCodFaceToFace
-    ? 'METODE PENYERAHAN: VIP HAND-DELIVERY (COD)'
-    : `RESI ASLI (${dynamicCourierName}): ${activeRecord.awbNumber}`;
+    ? t.topBadgeC_Cod
+    : `${t.topBadgeC_ExpPrefix} (${dynamicCourierName}): ${activeRecord.awbNumber}`;
 
   const mainStatusBoxTitle = !activeRecord
     ? ''
     : resolvedCondition === 'A_UNPAID'
     ? activeRecord.isCodFaceToFace
-      ? '⏳ Menunggu Konfirmasi Persetujuan S&K & Jadwal COD pada Halaman Invoice'
-      : '⏳ Silakan Selesaikan Pembayaran & Unggah Bukti Transfer pada Halaman Invoice'
+      ? t.mainBoxA_CodTitle
+      : locale === 'ID'
+      ? '⏳ Silakan Selesaikan Pembayaran & Unggah Bukti Transfer pada Halaman Invoice'
+      : t.mainBoxA_ExpTitle
     : resolvedCondition === 'B_PAID_PACKING'
-    ? '📦 Pembayaran Terverifikasi — Pesanan Sedang Dikemas di Vault & Menunggu Nomor Resi Ekspedisi'
+    ? t.mainBoxB_Title
     : resolvedCondition === 'D_DELIVERED'
-    ? '✅ PAKET TELAH DITERIMA OLEH PEMBELI — SELESAI'
+    ? locale === 'ID'
+      ? '✅ PAKET TELAH DITERIMA OLEH PEMBELI — SELESAI'
+      : t.mainBoxD_Title
     : activeRecord.isCodFaceToFace
-    ? `🚚 Dalam Pengantaran Kurir VIP COD menuju ${activeRecord.destination}`
-    : `🚚 Paket Sedang Dalam Perjalanan Menuju ${activeRecord.destination} (Resi: ${activeRecord.awbNumber})`;
+    ? `${t.mainBoxC_CodPrefix} ${activeRecord.destination}`
+    : `${t.mainBoxC_ExpPrefix} ${activeRecord.destination} (${t.awbLabelPrefix} ${activeRecord.awbNumber})`;
 
   // Automatic Live API Fetch to Binderbyte ONLY when API Key + Expedition Courier + Valid AWB are available
   useEffect(() => {
@@ -305,9 +329,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
     const cleaned = searchInput.trim().toUpperCase();
     setLastAttemptedQuery(cleaned);
     if (!cleaned) {
-      setNotFoundError(
-        'Mohon masukkan Nomor Resi Pengiriman atau Kode Private Invoice Anda.'
-      );
+      setNotFoundError(t.emptyInputError);
       return;
     }
     let latestOrders = customOrders;
@@ -319,12 +341,10 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
     } catch {
       // Fallback to existing orders
     }
-    const found = lookupTrackingOrder(cleaned, latestOrders, smartOrder);
+    const found = lookupTrackingOrder(cleaned, latestOrders, smartOrder, locale);
     if (!found) {
       setSubmittedQuery('');
-      setNotFoundError(
-        `Data pengiriman untuk kode "${cleaned}" tidak ditemukan. Pastikan Nomor Resi atau Kode Invoice sesuai dengan yang dikirimkan oleh Concierge VORVAN.`
-      );
+      setNotFoundError(`${t.notFoundPrefix}${cleaned}${t.notFoundSuffix}`);
       return;
     }
     setNotFoundError(null);
@@ -344,12 +364,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
           className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-zinc-400 hover:text-[#F5E6B8] transition-colors cursor-pointer self-start"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Katalog Utama</span>
+          <span>{t.backToCatalog}</span>
         </button>
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#14131B] border border-[#D4AF37]/35 text-[11px] font-brand tracking-[0.18em] uppercase text-[#E5C87E]">
           <ShieldCheck className="w-3.5 h-3.5 text-[#E5C87E]" />
-          <span>VORVAN VAULT LOGISTICS &amp; DISPATCH</span>
+          <span>{t.vaultLogisticsBadge}</span>
         </div>
       </div>
 
@@ -357,18 +377,16 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
       <div className="mt-8 bg-gradient-to-b from-[#16151F] via-[#111017] to-[#0C0B10] border border-[#D4AF37]/40 rounded-2xl p-6 sm:p-10 space-y-6 shadow-[0_18px_48px_-15px_rgba(0,0,0,0.85)]">
         <div className="max-w-2xl space-y-2">
           <span className="font-brand text-xs uppercase tracking-[0.24em] text-[#E5C87E] block">
-            VORVAN AUTOMATED COURIER &amp; SATELLITE TRACKING
+            {t.kicker}
           </span>
           <h1
             id="order-tracking-heading"
             className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-white"
           >
-            Lacak Status Pengiriman Pesanan Anda
+            {t.heading}
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            Masukkan Nomor Resi Asli (JNE / J&amp;T Express / SiCepat / Paxel /
-            Pos Indonesia / Anteraja) atau Kode Private Invoice Anda untuk
-            memantau status pengemasan dan pergerakan paket secara real-time.
+            {t.subtext}
           </p>
         </div>
 
@@ -385,9 +403,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 setSearchInput(e.target.value);
                 if (notFoundError) setNotFoundError(null);
               }}
-              placeholder="Ketik Nomor Resi atau Kode Invoice Anda..."
+              placeholder={t.searchPlaceholder}
               className="w-full pl-11 pr-10 py-3.5 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/40 focus:border-[#F5E6B8] text-sm font-mono-tabular uppercase text-white placeholder:text-zinc-600 outline-none"
-              aria-label="Nomor Resi atau Invoice"
+              aria-label={t.searchPlaceholder}
               data-testid="tracking-search-input"
             />
             {searchInput && (
@@ -397,7 +415,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                   setSearchInput('');
                   setNotFoundError(null);
                 }}
-                aria-label="Bersihkan input pencarian resi"
+                aria-label={t.searchPlaceholder}
                 data-testid="tracking-clear-input-btn"
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-zinc-400 hover:text-white cursor-pointer"
               >
@@ -410,7 +428,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             className="py-3.5 px-7 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-xs font-bold uppercase tracking-[0.18em] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             data-testid="tracking-search-btn"
           >
-            LACAK STATUS RESI
+            {t.searchBtn}
           </button>
         </form>
 
@@ -432,13 +450,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             <Truck className="w-6 h-6 text-[#E5C87E]" />
           </div>
           <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white">
-            Menunggu Input Nomor Resi / Kode Invoice
+            {t.lockedTitle}
           </h2>
           <p className="text-xs sm:text-sm text-zinc-400 max-w-xl mx-auto leading-relaxed">
-            Demi privasi pengiriman klien VORVAN, rincian penerima dan alamat
-            tujuan hanya ditampilkan setelah Anda memasukkan Nomor Resi atau Kode
-            Invoice pada kolom di atas dan menekan tombol{' '}
-            <strong className="text-[#F5E6B8]">LACAK STATUS RESI</strong>.
+            {t.lockedDescBefore}{' '}
+            <strong className="text-[#F5E6B8]">{t.lockedDescBtn}</strong>.
           </p>
         </div>
       ) : (
@@ -478,11 +494,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
               <p className="text-xs text-zinc-300 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
                 <span>
-                  Nama Pembeli:{' '}
+                  {t.buyerLabel}{' '}
                   <strong className="text-white">
                     {activeRecord.recipientName}
                   </strong>{' '}
-                  — Tujuan:{' '}
+                  — {t.destinationLabel}{' '}
                   <strong className="text-[#F5E6B8]">
                     {activeRecord.destination}
                   </strong>
@@ -519,7 +535,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
           <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-4 bg-[#0E0D14] border-b border-zinc-800 text-xs">
             <div className="p-4 rounded-xl bg-[#14131B] border border-[#D4AF37]/30 space-y-1">
               <span className="text-[10px] uppercase tracking-[0.2em] text-[#D8BE82] block">
-                Penerima &amp; Kota Tujuan
+                {t.cardRecipientTitle}
               </span>
               <p className="text-white font-semibold text-sm">
                 {activeRecord.recipientName}
@@ -529,29 +545,29 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
 
             <div className="p-4 rounded-xl bg-[#14131B] border border-[#D4AF37]/30 space-y-1">
               <span className="text-[10px] uppercase tracking-[0.2em] text-[#D8BE82] block">
-                Jalur Pengiriman &amp; Nomor Resi
+                {t.cardMethodTitle}
               </span>
               <p className="text-[#F5E6B8] font-semibold text-sm">
                 {activeRecord.isCodFaceToFace
-                  ? 'COD / Serah Terima Tatap Muka Langsung (Tanpa Resi Ekspedisi)'
+                  ? t.codMethodValue
                   : dynamicCourierName}
               </p>
               <p className="font-mono-tabular text-zinc-200">
                 {activeRecord.isCodFaceToFace ? (
                   <strong className="text-[#E5C87E]">
-                    VIP Hand-Delivery · Area {activeRecord.destination}
+                    {t.codAreaPrefix} {activeRecord.destination}
                   </strong>
                 ) : resolvedCondition === 'A_UNPAID' ? (
                   <strong className="text-amber-300">
-                    ⏳ Menunggu Penyelesaian Pembayaran
+                    {t.unpaidWaitingLabel}
                   </strong>
                 ) : resolvedCondition === 'B_PAID_PACKING' ? (
                   <strong className="text-[#F5E6B8]">
-                    📦 Sedang Dikemas di Vault (Menunggu Input Resi Ekspedisi)
+                    {t.paidPackingLabel}
                   </strong>
                 ) : (
                   <>
-                    No. Resi: <strong>{activeRecord.awbNumber}</strong>
+                    {t.awbLabelPrefix} <strong>{activeRecord.awbNumber}</strong>
                   </>
                 )}
               </p>
@@ -559,13 +575,13 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
 
             <div className="p-4 rounded-xl bg-[#14131B] border border-[#D4AF37]/30 space-y-1">
               <span className="text-[10px] uppercase tracking-[0.2em] text-[#D8BE82] block">
-                Parfum yang Dipesan
+                {t.cardItemTitle}
               </span>
               <p className="text-white font-semibold text-sm">
                 {activeRecord.fragranceSummary}
               </p>
               <p className="font-mono-tabular text-[#E5C87E]">
-                Segel Vault: {activeRecord.vaultSealCode}
+                {t.vaultSealPrefix} {activeRecord.vaultSealCode}
               </p>
             </div>
           </div>
@@ -579,23 +595,25 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
               >
                 <div className="text-xs sm:text-sm font-bold text-amber-200">
                   {activeRecord.isCodFaceToFace
-                    ? '⏳ Menunggu Konfirmasi Persetujuan S&K & Jadwal COD pada Halaman Invoice'
-                    : '⏳ Silakan Selesaikan Pembayaran & Unggah Bukti Transfer pada Halaman Invoice'}
+                    ? t.mainBoxA_CodTitle
+                    : locale === 'ID'
+                    ? '⏳ Silakan Selesaikan Pembayaran & Unggah Bukti Transfer pada Halaman Invoice'
+                    : t.mainBoxA_ExpTitle}
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
                   {activeRecord.isCodFaceToFace ? (
                     <>
-                      Pesanan VIP Hand-Delivery (COD) Anda untuk area{' '}
+                      {t.mainBoxA_CodDescPrefix}{' '}
                       <strong className="text-[#F5E6B8]">
                         {activeRecord.destination}
                       </strong>{' '}
-                      telah tercatat di Vault VORVAN. Silakan buka Halaman Invoice untuk mencentang persetujuan Klausul S&amp;K dan mengonfirmasi jadwal pertemuan tatap muka bersama Kurir VIP VORVAN.
+                      {t.mainBoxA_CodDescMid}
                     </>
                   ) : (
                     <>
-                      Pesanan Anda telah tercatat di Vault VORVAN dengan kurir{' '}
-                      <strong className="text-[#F5E6B8]">{dynamicCourierName}</strong>.
-                      Silakan selesaikan pembayaran dan unggah foto/screenshot bukti transfer pada halaman Invoice agar unit segera dikemas dan diserahkan ke pihak ekspedisi.
+                      {t.mainBoxA_ExpDescPrefix}{' '}
+                      <strong className="text-[#F5E6B8]">{dynamicCourierName}</strong>
+                      {t.mainBoxA_ExpDescSuffix}
                     </>
                   )}
                 </p>
@@ -608,8 +626,10 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                   >
                     <span>
                       {activeRecord.isCodFaceToFace
-                        ? '[ BUKA HALAMAN INVOICE UNTUK KONFIRMASI COD -> ]'
-                        : '[ BUKA HALAMAN INVOICE UNTUK PEMBAYARAN -> ]'}
+                        ? t.openInvoiceCodBtn
+                        : locale === 'ID'
+                        ? '[ BUKA HALAMAN INVOICE UNTUK PEMBAYARAN -> ]'
+                        : t.openInvoicePayBtn}
                     </span>
                   </button>
                 </div>
@@ -622,13 +642,20 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 data-testid="tracking-main-status-box"
               >
                 <div className="text-xs sm:text-sm font-bold text-[#F5E6B8]">
-                  📦 Pembayaran Terverifikasi — Pesanan Sedang Dikemas di Vault &amp; Menunggu Nomor Resi Ekspedisi
+                  {locale === 'ID' ? (
+                    <>
+                      📦 Pembayaran Terverifikasi — Pesanan Sedang Dikemas di Vault &amp; Menunggu Nomor Resi Ekspedisi
+                    </>
+                  ) : (
+                    t.mainBoxB_Title
+                  )}
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                  Bukti pembayaran Anda telah diterima oleh Concierge VORVAN. Saat ini unit sedang melalui inspeksi akhir, pengemasan Double-Wall Thermal Box, dan menunggu nomor resi asli{' '}
-                  <strong className="text-[#F5E6B8]">{dynamicCourierName}</strong>.
-                  Begitu Nomor Resi diinput oleh Admin, tahapan pengiriman akan otomatis berpindah ke Dalam Perjalanan menuju{' '}
-                  <strong className="text-white">{activeRecord.destination}</strong>.
+                  {t.mainBoxB_Desc1}{' '}
+                  <strong className="text-[#F5E6B8]">{dynamicCourierName}</strong>
+                  {t.mainBoxB_Desc2}{' '}
+                  <strong className="text-white">{activeRecord.destination}</strong>
+                  {t.mainBoxB_Desc3}
                 </p>
               </div>
             )}
@@ -640,27 +667,31 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
               >
                 <div className="text-xs sm:text-sm font-bold text-[#F5E6B8]">
                   {activeRecord.isCodFaceToFace
-                    ? `🚚 Dalam Pengantaran Kurir VIP COD menuju ${activeRecord.destination}`
-                    : `🚚 Paket Sedang Dalam Perjalanan Menuju ${activeRecord.destination} (Resi: ${activeRecord.awbNumber})`}
+                    ? locale === 'ID'
+                      ? `🚚 Dalam Pengantaran Kurir VIP COD menuju ${activeRecord.destination}`
+                      : `${t.mainBoxC_CodPrefix} ${activeRecord.destination}`
+                    : `${t.mainBoxC_ExpPrefix} ${activeRecord.destination} (${t.awbLabelPrefix} ${activeRecord.awbNumber})`}
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
                   {activeRecord.isCodFaceToFace ? (
                     <>
-                      Pesanan ini dijadwalkan untuk penyerahan tatap muka langsung (Face-to-Face Hand-Delivery) bersama{' '}
+                      {t.mainBoxC_CodDesc1}{' '}
                       <strong className="text-[#F5E6B8]">
                         {activeRecord.recipientName}
                       </strong>{' '}
-                      di <strong className="text-white">{activeRecord.destination}</strong>. Unit sedang dalam pengantaran oleh Kurir VIP COD VORVAN menuju lokasi penerima.
+                      {t.mainBoxD_DescIn}{' '}
+                      <strong className="text-white">{activeRecord.destination}</strong>.{' '}
+                      {t.mainBoxC_CodDesc2}
                     </>
                   ) : (
                     <>
-                      Paket Anda telah diserahkan ke ekspedisi{' '}
+                      {t.mainBoxC_ExpDesc1}{' '}
                       <strong className="text-[#F5E6B8]">{dynamicCourierName}</strong>{' '}
-                      dengan Nomor Resi Asli{' '}
+                      {t.mainBoxC_ExpDesc2}{' '}
                       <strong className="font-mono-tabular text-emerald-300">
                         {activeRecord.awbNumber}
                       </strong>{' '}
-                      dan sedang dalam perjalanan menuju{' '}
+                      {t.mainBoxC_ExpDesc3}{' '}
                       <strong className="text-white">{activeRecord.destination}</strong>.
                     </>
                   )}
@@ -674,17 +705,20 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 data-testid="tracking-main-status-box"
               >
                 <div className="text-xs sm:text-sm font-bold text-emerald-300 uppercase tracking-wider">
-                  ✅ PAKET TELAH DITERIMA OLEH PEMBELI — SELESAI
+                  {locale === 'ID'
+                    ? '✅ PAKET TELAH DITERIMA OLEH PEMBELI — SELESAI'
+                    : t.mainBoxD_Title}
                 </div>
                 <p className="text-xs sm:text-sm text-zinc-100 leading-relaxed">
-                  Paket untuk{' '}
+                  {t.mainBoxD_DescPrefix}{' '}
                   <strong className="text-[#F5E6B8]">
                     {activeRecord.recipientName}
                   </strong>{' '}
-                  di <strong className="text-white">{activeRecord.destination}</strong>{' '}
+                  {t.mainBoxD_DescIn}{' '}
+                  <strong className="text-white">{activeRecord.destination}</strong>{' '}
                   {activeRecord.isCodFaceToFace
-                    ? 'telah diserahterimakan secara langsung melalui layanan VIP Hand-Delivery VORVAN.'
-                    : `melalui ekspedisi ${dynamicCourierName} (Resi: ${activeRecord.awbNumber}) telah tiba dan diterima dengan baik.`}
+                    ? t.mainBoxD_CodSuffix
+                    : `${t.mainBoxD_ExpSuffix1} ${dynamicCourierName} (${t.awbLabelPrefix} ${activeRecord.awbNumber}) ${t.mainBoxD_ExpSuffix2}`}
                 </p>
               </div>
             )}
@@ -703,19 +737,19 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                     <div className="inline-flex items-center gap-2 text-[11px] font-brand uppercase tracking-[0.2em] text-[#E5C87E] font-bold">
                       <Radio className="w-4 h-4 text-emerald-400 animate-pulse shrink-0" />
                       <span>
-                        LIVE COURIER SATELLITE LINK · {courierMeta.displayName}
+                        {t.liveSatellitePrefix} · {courierMeta.displayName}
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                      Terhubung langsung dengan sistem pelacakan resmi{' '}
+                      {t.liveSatelliteDesc1}{' '}
                       <strong className="text-[#F5E6B8]">
                         {courierMeta.displayName}
                       </strong>
-                      . Klik tombol di samping untuk menyalin Nomor Resi Asli (
+                      {t.liveSatelliteDesc2}
                       <span className="font-mono-tabular text-[#E5C87E] font-semibold">
                         {activeRecord.awbNumber}
                       </span>
-                      ) secara otomatis dan membuka radar pelacakan real-time resmi.
+                      {t.liveSatelliteDesc3}
                     </p>
                   </div>
 
@@ -729,12 +763,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                       {copiedAwb ? (
                         <>
                           <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                          <span>Resi Tersalin!</span>
+                          <span>{t.copiedResiBtn}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4 text-[#E5C87E] shrink-0" />
-                          <span>Salin No. Resi</span>
+                          <span>{t.copyResiBtn}</span>
                         </>
                       )}
                     </button>
@@ -766,7 +800,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
               <div className="p-4 rounded-xl bg-[#14131B] border border-[#D4AF37]/30 flex items-center gap-3 text-xs text-[#E5C87E]">
                 <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
                 <span>
-                  Menghubungkan ke server real-time{' '}
+                  {t.liveFetchingPrefix}{' '}
                   {courierMeta?.displayName || activeRecord.courierService}...
                 </span>
               </div>
@@ -784,13 +818,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                   <h3 className="text-xs uppercase tracking-[0.22em] text-emerald-400 font-semibold flex items-center gap-2">
                     <Radio className="w-4 h-4" />
                     <span>
-                      Riwayat Perjalanan Paket Real-Time Server{' '}
-                      {courierMeta?.displayName}
+                      {t.liveHistoryTitlePrefix} {courierMeta?.displayName}
                     </span>
                   </h3>
                   {liveCourierData.summary?.service && (
                     <span className="text-xs font-mono-tabular text-[#E5C87E]">
-                      Layanan: {liveCourierData.summary.service}
+                      {t.liveServicePrefix} {liveCourierData.summary.service}
                     </span>
                   )}
                 </div>
@@ -799,9 +832,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-zinc-800 text-[#E5C87E] uppercase">
-                        <th className="py-3 px-4">Tanggal &amp; Jam</th>
-                        <th className="py-3 px-4">Posisi Gudang / Lokasi</th>
-                        <th className="py-3 px-4">Keterangan Status Kurir</th>
+                        <th className="py-3 px-4">{t.tableDateHeader}</th>
+                        <th className="py-3 px-4">{t.tableLocationHeader}</th>
+                        <th className="py-3 px-4">{t.tableStatusHeader}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/80">
@@ -834,10 +867,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 <ShieldCheck className="w-6 h-6 text-[#F5E6B8] shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <p className="font-brand text-xs uppercase tracking-[0.2em] text-[#F5E6B8] font-bold">
-                    PROTOKOL RESMI VIP HAND-DELIVERY VORVAN
+                    {t.codProtocolHeading}
                   </p>
                   <p className="text-xs sm:text-sm text-amber-100 font-medium leading-relaxed">
-                    🤝 PROTOKOL INSPEKSI SERAH TERIMA COD: Silakan periksa keutuhan segel kemasan dan fungsi semprotan (sprayer) secara langsung bersama Kurir VIP VORVAN saat serah terima di tempat.
+                    {locale === 'ID'
+                      ? '🤝 PROTOKOL INSPEKSI SERAH TERIMA COD: Silakan periksa keutuhan segel kemasan dan fungsi semprotan (sprayer) secara langsung bersama Kurir VIP VORVAN saat serah terima di tempat.'
+                      : activeRecord.unboxingNotice}
                   </p>
                 </div>
               </div>
@@ -849,12 +884,10 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 <Video className="w-6 h-6 text-[#F5E6B8] shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <p className="font-brand text-xs uppercase tracking-[0.2em] text-[#F5E6B8] font-bold">
-                    PERINGATAN RESMI GARANSI VAULT VORVAN
+                    {t.unboxingWarningHeading}
                   </p>
                   <p className="text-xs sm:text-sm text-amber-100 font-medium leading-relaxed">
-                    WAJIB VIDEO UNBOXING UTUH TANPA JEDA sejak paket masih
-                    tersegel untuk klaim garansi botol pecah atau
-                    semprotan/atomizer macet pabrik.
+                    {activeRecord.unboxingNotice}
                   </p>
                 </div>
               </div>
@@ -865,10 +898,10 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
           <div className="p-6 sm:p-8 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="text-xs uppercase tracking-[0.22em] text-[#E5C87E] font-semibold">
-                Smart Auto-Tracking Tahapan Pengiriman &amp; Quality Control VORVAN
+                {t.stagesSectionTitle}
               </h3>
               <span className="text-[11px] font-mono-tabular text-emerald-400">
-                ● Sinkronisasi Waktu Otomatis (Real-Time Progression)
+                {t.realtimeSyncBadge}
               </span>
             </div>
 
@@ -930,11 +963,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             <div className="pt-4 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
               <span className="inline-flex items-center gap-1.5 text-[#E5C87E]">
                 <PackageCheck className="w-4 h-4" />
-                <span>Terverifikasi Sistem Logistik Otomatis VORVAN</span>
+                <span>{t.verifiedLogisticsFooter}</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-emerald-400">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Private Fragrance Curation · Direct International Archive</span>
+                <span>{t.archiveFooterBadge}</span>
               </span>
             </div>
           </div>

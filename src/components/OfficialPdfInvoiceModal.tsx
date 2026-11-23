@@ -6,12 +6,17 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { formatIDRCurrency } from '../utils/businessRules';
+import {
+  formatCurrency,
+  formatIDRCurrency,
+  formatIdrEquivalent,
+} from '../utils/businessRules';
 import {
   OfficialPdfInvoiceData,
   downloadOfficialPdfInvoice,
 } from '../utils/officialInvoicePdf';
 import { VORVAN_OFFICIAL_CIRCLE_LOGO_ASSET } from './VorvanLogo';
+import { getTranslation, SupportedLocale } from '../i18n/translations';
 
 interface OfficialPdfInvoiceModalProps {
   data: OfficialPdfInvoiceData | null;
@@ -26,6 +31,15 @@ export const OfficialPdfInvoiceModal: React.FC<
   const [reDownloading, setReDownloading] = useState(false);
 
   if (!data) return null;
+
+  const locale: SupportedLocale = data.locale || 'ID';
+  const fxRates = data.fxRates;
+  const t = getTranslation(locale).officialPdf;
+  const isForeign = locale !== 'ID';
+  const fmtPrimary = (idr: number) =>
+    locale === 'ID'
+      ? formatIDRCurrency(idr)
+      : formatCurrency(idr, locale, fxRates);
 
   const handleManualDownload = async () => {
     setReDownloading(true);
@@ -60,7 +74,7 @@ export const OfficialPdfInvoiceModal: React.FC<
                 id="official-pdf-preview-title"
                 className="font-brand text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-[#F5E6B8] truncate"
               >
-                Preview Dokumen Invoice Resmi (Standar A4)
+                {t.modalHeaderTitle}
               </h3>
               <p className="font-mono-tabular text-[11px] text-zinc-400 truncate">
                 {data.filename}
@@ -79,19 +93,19 @@ export const OfficialPdfInvoiceModal: React.FC<
               {isGenerating || reDownloading ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Menyiapkan PDF...</span>
+                  <span>{t.preparingBtn}</span>
                 </>
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5" />
-                  <span>Unduh PDF Lagi</span>
+                  <span>{t.downloadAgainBtn}</span>
                 </>
               )}
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup Preview PDF"
+              aria-label="Close PDF Preview"
               data-testid="official-pdf-modal-close-btn"
               className="p-2 rounded-xl bg-[#181622] hover:bg-[#242133] border border-zinc-700 text-zinc-300 hover:text-white cursor-pointer"
             >
@@ -107,7 +121,7 @@ export const OfficialPdfInvoiceModal: React.FC<
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#E5C87E]" />
                 <span>
-                  Sedang menyusun dokumen PDF A4{' '}
+                  {t.generatingBannerPrefix}{' '}
                   <strong className="font-mono-tabular">{data.filename}</strong>
                   ...
                 </span>
@@ -160,16 +174,16 @@ export const OfficialPdfInvoiceModal: React.FC<
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="font-brand text-[10px] font-bold uppercase tracking-[0.18em] text-[#8F6A23]">
-                  DOKUMEN TAGIHAN RESMI (OFFICIAL INVOICE)
+                  {t.docKicker}
                 </p>
                 <p className="font-mono-tabular text-xl sm:text-2xl font-bold text-[#141218]">
                   #{data.invoiceId}
                 </p>
                 <p className="text-xs text-[#3F3B47]">
-                  Tanggal Terbit: <strong>{data.createdAt}</strong>
+                  {t.issuedPrefix} <strong>{data.createdAt}</strong>
                 </p>
                 <p className="text-xs text-[#3F3B47]">
-                  Berlaku Hingga: {data.expiresAt}
+                  {t.validPrefix} {data.expiresAt}
                 </p>
               </div>
 
@@ -182,7 +196,7 @@ export const OfficialPdfInvoiceModal: React.FC<
                 data-testid="official-pdf-status-stamp"
               >
                 <p className="font-brand text-[9px] font-bold uppercase tracking-[0.2em]">
-                  STATUS OTORISASI DOKUMEN
+                  {t.statusAuthTitle}
                 </p>
                 <p className="font-brand text-xs sm:text-sm font-bold tracking-wide mt-0.5">
                   {data.statusStampLabel}
@@ -194,7 +208,7 @@ export const OfficialPdfInvoiceModal: React.FC<
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-white border border-[#DFC896] space-y-1.5 text-xs">
                 <p className="font-brand text-[10px] font-bold uppercase tracking-[0.16em] text-[#8F6A23] border-b border-[#EFE3C6] pb-1.5">
-                  DITERBITKAN UNTUK (PRIVATE BUYER)
+                  {t.issuedForTitle}
                 </p>
                 <p className="font-serif-luxury text-base font-bold text-[#141218] pt-1">
                   {data.buyerName}
@@ -207,7 +221,15 @@ export const OfficialPdfInvoiceModal: React.FC<
                 </p>
                 <div className="pt-1">
                   <p className="font-brand text-[9px] font-bold uppercase tracking-[0.14em] text-[#8F6A23]">
-                    ALAMAT PENGIRIMAN:
+                    {locale === 'ID'
+                      ? 'ALAMAT PENGIRIMAN:'
+                      : locale === 'FR'
+                      ? 'ADRESSE DE LIVRAISON :'
+                      : locale === 'AR'
+                      ? 'عنوان التوصيل:'
+                      : locale === 'ZH'
+                      ? '收货地址：'
+                      : 'SHIPPING ADDRESS:'}
                   </p>
                   <p className="text-[#1F1D26] font-medium leading-relaxed">
                     {data.buyerAddress}
@@ -217,7 +239,7 @@ export const OfficialPdfInvoiceModal: React.FC<
 
               <div className="p-4 rounded-xl bg-white border border-[#DFC896] space-y-1.5 text-xs">
                 <p className="font-brand text-[10px] font-bold uppercase tracking-[0.16em] text-[#8F6A23] border-b border-[#EFE3C6] pb-1.5">
-                  METODE PENGIRIMAN &amp; LOGISTIK RESMI
+                  {t.shippingMethodTitle}
                 </p>
                 <p className="font-serif-luxury text-base font-bold text-[#141218] pt-1">
                   {data.courierDisplay}
@@ -227,7 +249,7 @@ export const OfficialPdfInvoiceModal: React.FC<
                 </p>
                 <div className="pt-1">
                   <p className="font-brand text-[9px] font-bold uppercase tracking-[0.14em] text-[#8F6A23]">
-                    NOMOR RESI PENGIRIMAN:
+                    {t.trackingNoTitle}
                   </p>
                   <p className="font-mono-tabular font-bold text-[#141218] text-sm">
                     {data.resiDisplay}
@@ -239,18 +261,18 @@ export const OfficialPdfInvoiceModal: React.FC<
             {/* 4. TABEL RINCIAN VALUASI RESMI */}
             <div className="space-y-3">
               <p className="font-brand text-xs font-bold uppercase tracking-[0.14em] text-[#141218]">
-                Rincian Valuasi &amp; Alokasi Koleksi Resmi
+                {t.valuationSectionTitle}
               </p>
 
               <div className="overflow-x-auto rounded-lg border border-[#DFC896]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#16141C] text-[#F2DBA0] font-brand text-[10px] uppercase tracking-wider">
-                      <th className="py-3 px-3">Deskripsi Koleksi</th>
-                      <th className="py-3 px-2 text-center">Qty</th>
-                      <th className="py-3 px-3 text-right">Ritel Butik</th>
-                      <th className="py-3 px-3 text-right">Privilege Kurasi</th>
-                      <th className="py-3 px-3 text-right">Harga Kurasi</th>
+                      <th className="py-3 px-3">{t.colDesc}</th>
+                      <th className="py-3 px-2 text-center">{t.colQty}</th>
+                      <th className="py-3 px-3 text-right">{t.colRetail}</th>
+                      <th className="py-3 px-3 text-right">{t.colPrivilege}</th>
+                      <th className="py-3 px-3 text-right">{t.colCuratedPrice}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E7D7B2] bg-white">
@@ -261,25 +283,37 @@ export const OfficialPdfInvoiceModal: React.FC<
                             {item.description}
                           </p>
                           <p className="text-[11px] text-[#6B6475] mt-0.5">
-                            {item.concentration} · Kode Arsip: {item.archiveCode}
+                            {item.concentration} · {locale === 'ID' ? 'Kode Arsip' : 'Archive Ref'}: {item.archiveCode}
                           </p>
                         </td>
                         <td className="py-3 px-2 text-center font-mono-tabular font-bold align-top">
                           {item.qty}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono-tabular line-through text-[#736D7C] whitespace-nowrap align-top">
-                          {formatIDRCurrency(item.retailLineIDR)}
+                        <td className="py-3 px-3 text-right font-mono-tabular text-[#736D7C] whitespace-nowrap align-top">
+                          <span className="line-through block">
+                            {fmtPrimary(item.retailLineIDR)}
+                          </span>
+                          {isForeign && (
+                            <span className="text-[10px] text-[#8E8796] block">
+                              {formatIdrEquivalent(item.retailLineIDR)}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-right text-[#166534] whitespace-nowrap align-top">
                           <span className="font-bold block">
-                            Diskon {item.discountPct}%
+                            {t.discountWord} {item.discountPct}%
                           </span>
                           <span className="font-mono-tabular text-[11px]">
-                            -{formatIDRCurrency(item.discountIDR)}
+                            -{fmtPrimary(item.discountIDR)}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right font-mono-tabular font-bold text-[#141218] whitespace-nowrap align-top">
-                          {formatIDRCurrency(item.curatedLineIDR)}
+                          <span className="block">{fmtPrimary(item.curatedLineIDR)}</span>
+                          {isForeign && (
+                            <span className="text-[10px] font-normal text-[#6B6475] block">
+                              {formatIdrEquivalent(item.curatedLineIDR)}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -290,49 +324,84 @@ export const OfficialPdfInvoiceModal: React.FC<
               {/* Totals Ledger */}
               <div className="flex flex-col items-end space-y-1.5 text-xs pt-2">
                 <div className="w-full sm:w-[430px] flex justify-between text-[#4B4652]">
-                  <span>Harga Ritel Butik Resmi (Pembanding)</span>
-                  <span className="font-mono-tabular line-through text-[#6B6475]">
-                    {formatIDRCurrency(data.retailTotalIDR)}
-                  </span>
+                  <span>{t.retailCompareLabel}</span>
+                  <div className="text-right">
+                    <span className="font-mono-tabular line-through text-[#6B6475] block">
+                      {fmtPrimary(data.retailTotalIDR)}
+                    </span>
+                    {isForeign && (
+                      <span className="font-mono-tabular text-[10px] text-[#8E8796] block">
+                        {formatIdrEquivalent(data.retailTotalIDR)}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="w-full sm:w-[430px] flex justify-between font-bold text-[#8F6A23]">
                   <span>
-                    Privilege Kurasi VORVAN (Diskon {data.curationDiscountPct}%)
+                    {t.vorvanPrivilegePrefix} ({t.discountWord} {data.curationDiscountPct}%)
                   </span>
                   <span className="font-mono-tabular text-[#166534]">
-                    - {formatIDRCurrency(data.curationDiscountIDR)}
+                    - {fmtPrimary(data.curationDiscountIDR)}
                   </span>
                 </div>
                 <div className="w-full sm:w-[430px] flex justify-between font-semibold text-[#141218]">
-                  <span>Subtotal Nilai Koleksi Terkurasi</span>
-                  <span className="font-mono-tabular">
-                    {formatIDRCurrency(data.itemsSubtotalIDR)}
-                  </span>
+                  <span>{t.subtotalCuratedLabel}</span>
+                  <div className="text-right">
+                    <span className="font-mono-tabular block">
+                      {fmtPrimary(data.itemsSubtotalIDR)}
+                    </span>
+                    {isForeign && (
+                      <span className="font-mono-tabular text-[10px] font-normal text-[#6B6475] block">
+                        {formatIdrEquivalent(data.itemsSubtotalIDR)}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {data.extraDiscountIDR > 0 && (
                   <div className="w-full sm:w-[430px] flex justify-between font-bold text-[#8F6A23]">
-                    <span>Voucher Tambahan / Ekstra Privilese VIP</span>
-                    <span className="font-mono-tabular text-[#166534]">
-                      - {formatIDRCurrency(data.extraDiscountIDR)}
-                    </span>
+                    <span>{t.extraVoucherLabel}</span>
+                    <div className="text-right">
+                      <span className="font-mono-tabular text-[#166534] block">
+                        - {fmtPrimary(data.extraDiscountIDR)}
+                      </span>
+                      {isForeign && (
+                        <span className="font-mono-tabular text-[10px] font-normal text-[#6B6475] block">
+                          {formatIdrEquivalent(data.extraDiscountIDR)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
                 <div className="w-full sm:w-[430px] flex justify-between text-[#4B4652]">
-                  <span>Ongkos Kirim Berasuransi &amp; Packaging Protektif</span>
-                  <span className="font-mono-tabular font-semibold text-[#166534]">
-                    {data.shippingInsuranceIDR === 0
-                      ? 'COMPLIMENTARY (Rp 0)'
-                      : formatIDRCurrency(data.shippingInsuranceIDR)}
-                  </span>
+                  <span>{t.shippingInsuranceLabel}</span>
+                  <div className="text-right">
+                    <span className="font-mono-tabular font-semibold text-[#166534] block">
+                      {data.shippingInsuranceIDR === 0
+                        ? t.complimentaryLabel
+                        : fmtPrimary(data.shippingInsuranceIDR)}
+                    </span>
+                    {isForeign && data.shippingInsuranceIDR > 0 && (
+                      <span className="font-mono-tabular text-[10px] text-[#6B6475] block">
+                        {formatIdrEquivalent(data.shippingInsuranceIDR)}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="w-full sm:w-[430px] mt-2 px-4 py-3 rounded-xl bg-[#15131B] border-2 border-[#C5A059] flex items-center justify-between text-white">
                   <span className="font-brand text-xs font-bold uppercase tracking-[0.14em] text-[#F2DBA0]">
-                    TOTAL TAGIHAN RESMI
+                    {t.officialTotalLabel}
                   </span>
-                  <span className="font-mono-tabular text-base sm:text-lg font-extrabold text-white">
-                    {formatIDRCurrency(data.grandTotalIDR)}
-                  </span>
+                  <div className="text-right">
+                    <span className="font-mono-tabular text-base sm:text-lg font-extrabold text-white block">
+                      {fmtPrimary(data.grandTotalIDR)}
+                    </span>
+                    {isForeign && (
+                      <span className="font-mono-tabular text-[11px] text-[#D8BE82] block">
+                        {formatIdrEquivalent(data.grandTotalIDR)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -341,7 +410,11 @@ export const OfficialPdfInvoiceModal: React.FC<
             <footer className="pt-5 border-t-2 border-[#C5A059] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
               <div className="space-y-2 text-[11px] text-[#332F3B] leading-relaxed flex-1">
                 <p className="font-brand text-[10px] font-bold uppercase tracking-[0.16em] text-[#8F6A23]">
-                  CATATAN LEGAL, STANDAR KURASI &amp; GARANSI LAYANAN VORVAN
+                  {locale === 'ID' ? (
+                    <>CATATAN LEGAL, STANDAR KURASI &amp; GARANSI LAYANAN VORVAN</>
+                  ) : (
+                    t.legalFooterTitle
+                  )}
                 </p>
                 <p
                   className={`font-semibold ${
@@ -351,23 +424,17 @@ export const OfficialPdfInvoiceModal: React.FC<
                   }`}
                 >
                   {data.electronicAgreementTimestamp
-                    ? `✓ Persetujuan Elektronik Pembeli Tercatat: ${data.electronicAgreementTimestamp}`
-                    : 'Persetujuan Elektronik Pembeli: Menunggu centang S&K pada Portal Invoice VORVAN'}
+                    ? `${t.buyerConsentRecordedPrefix} ${data.electronicAgreementTimestamp}`
+                    : t.buyerConsentPending}
                 </p>
                 <p>
-                  <strong>1. Direct International Curation:</strong> Setiap
-                  flacon dikurasi langsung dari arsip internasional resmi dengan
-                  inspeksi segel Vault berlapis.
+                  <strong>{t.legalNote1Title}</strong> {t.legalNote1Body}
                 </p>
                 <p>
-                  <strong>2. Garansi Unboxing 360° Tanpa Jeda (1×24 Jam):</strong>{' '}
-                  Klaim kerusakan/ketidaksesuaian wajib disertai video unboxing
-                  utuh 360° tanpa potongan dalam 1×24 jam sejak paket diterima.
+                  <strong>{t.legalNote2Title}</strong> {t.legalNote2Body}
                 </p>
                 <p>
-                  <strong>3. Kebijakan Final Sale:</strong> Transaksi bersifat
-                  Final Sale &amp; Non-Retur untuk preferensi aroma pribadi atau
-                  pembatalan sepihak.
+                  <strong>{t.legalNote3Title}</strong> {t.legalNote3Body}
                 </p>
               </div>
 

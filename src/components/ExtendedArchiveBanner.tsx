@@ -36,11 +36,13 @@ export const ExtendedArchiveBanner: React.FC<ExtendedArchiveBannerProps> = ({
 
   const whatsappUrl = buildExtendedArchiveWhatsAppUrl(
     cleanKeyword,
-    whatsappNumber
+    whatsappNumber,
+    locale
   );
   const telegramUrl = buildExtendedArchiveTelegramUrl(
     cleanKeyword,
-    telegramUsername
+    telegramUsername,
+    locale
   );
 
   const isShowroomMode = mode === 'showroom';

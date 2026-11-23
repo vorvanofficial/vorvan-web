@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -87,6 +87,8 @@ import {
   SUPPORTED_LOCALES,
   SupportedLocale,
 } from './i18n/translations';
+import { useLiveFxRates } from './hooks/useLiveFxRates';
+import { formatLiveFxRateDisplay } from './utils/fxRates';
 
 type ActiveRoute =
   | { view: 'showroom' }
@@ -300,6 +302,58 @@ export default function App() {
   });
 
   const t = getTranslation(locale);
+  const fxRates = useLiveFxRates();
+  const [langMenuOpen, setLangMenuOpen] = useState<boolean>(false);
+  const [langMenuShiftX, setLangMenuShiftX] = useState<number>(0);
+  const langDropdownRef = useRef<HTMLDivElement | null>(null);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!langMenuOpen) {
+      setLangMenuShiftX(0);
+      return;
+    }
+    const menuEl = langMenuRef.current;
+    if (!menuEl || typeof window === 'undefined') return;
+    menuEl.style.transform = '';
+    const rect = menuEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const pad = 12;
+    let dx = 0;
+    if (rect.right > vw - pad) {
+      dx = vw - pad - rect.right;
+    } else if (rect.left < pad) {
+      dx = pad - rect.left;
+    }
+    setLangMenuShiftX(Math.round(dx));
+  }, [langMenuOpen, locale]);
+
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (
+        langDropdownRef.current &&
+        target &&
+        !langDropdownRef.current.contains(target)
+      ) {
+        setLangMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [langMenuOpen]);
 
   // Concierge Passwordless Email Gateway State
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(() => {
@@ -854,7 +908,10 @@ export default function App() {
       fragrance,
       selectedVolume,
       undefined,
-      registeredEmail
+      registeredEmail,
+      undefined,
+      locale,
+      fxRates
     );
     window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
@@ -914,9 +971,7 @@ export default function App() {
     });
 
     setEmailGatewayOpen(false);
-    setEmailToastMessage(
-      `Email Anda telah terdaftar & terkirim ke ${siteSettings.conciergeEmail}`
-    );
+    setEmailToastMessage(t.nav.emailRegisteredSuccess);
   };
 
   const handleDeleteEmailLead = (emailToDelete: string) => {
@@ -1479,8 +1534,14 @@ export default function App() {
   const cleanTelegram =
     siteSettings.telegramUsername.replace(/^@/, '') || 'vorvanofficial';
 
-  const generalConciergeMessage =
-    'Halo Concierge VORVAN, saya ingin berkonsultasi mengenai koleksi parfum Private Fragrance Curation (Direct International Curation — Privilege Efisiensi Valuasi 20%–30%) dan mengecek ketersediaan unit di Vault.';
+  const generalConciergeMessages: Record<SupportedLocale, string> = {
+    ID: 'Halo Concierge VORVAN, saya ingin berkonsultasi mengenai koleksi parfum Private Fragrance Curation (Direct International Curation — Privilege Efisiensi Valuasi 20%–30%) dan mengecek ketersediaan unit di Vault.',
+    EN: 'Hello VORVAN Concierge, I would like a private consultation regarding your Private Fragrance Curation collection (Direct International Curation — 20%–30% Valuation Efficiency Privilege) and to verify Vault availability.',
+    FR: 'Bonjour Concierge VORVAN, je souhaite consulter la collection Private Fragrance Curation (Curation Internationale Directe — Privilège de Valorisation 20%–30%) et vérifier la disponibilité au Coffre.',
+    AR: 'مرحباً بكونسيرج VORVAN، أرغب في استشارة خاصة حول مجموعة العطور المنتقاة Private Fragrance Curation (الانتقاء الدولي المباشر — امتياز كفاءة التسعير 20%–30%) والتحقق من التوفر في الخزنة.',
+    ZH: '您好 VORVAN 私人礼宾，我想咨询 Private Fragrance Curation 典藏香水系列（国际直采私享策展 — 20%–30% 尊享估值礼遇），并查询私人金库库存状态。',
+  };
+  const generalConciergeMessage = generalConciergeMessages[locale];
 
   const generalConciergeWaUrl = `https://wa.me/${normalizedWa}?text=${encodeURIComponent(
     generalConciergeMessage
@@ -1585,35 +1646,90 @@ export default function App() {
             className="flex items-center justify-end gap-[5px] sm:gap-2 shrink-0"
             data-testid="header-actions-group"
           >
-            {/* Compact International Language Selector (Displays 🌐 ID) */}
+            {/* Custom Black-Gold International Language & Live FX Popover (Displays 🌐 ID) */}
             <div
-              className="vorvan-header-btn vorvan-header-social-btn relative gap-1 bg-[#14131B] border border-[#D4AF37]/45"
+              ref={langDropdownRef}
+              className="relative shrink-0"
               data-testid="header-language-box"
             >
-              <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#E5C87E] shrink-0 pointer-events-none" />
-              <label htmlFor="vorvan-locale-select" className="sr-only">
-                Pilih Bahasa Internasional
-              </label>
-              <select
-                id="vorvan-locale-select"
+              <button
+                type="button"
                 data-testid="language-selector"
-                value={locale}
-                onChange={(e) =>
-                  handleChangeLocale(e.target.value as SupportedLocale)
-                }
-                aria-label="International Language Selector"
-                className="h-full w-[18px] sm:w-[22px] appearance-none text-center bg-transparent font-brand text-[10px] sm:text-xs font-bold leading-none text-[#F5E6B8] uppercase tracking-[0.04em] outline-none cursor-pointer m-0 p-0"
+                aria-expanded={langMenuOpen}
+                aria-haspopup="menu"
+                aria-label={t.nav.languageMenuTitle}
+                onClick={() => setLangMenuOpen((prev) => !prev)}
+                className="vorvan-header-btn vorvan-header-social-btn gap-1 bg-[#14131B] hover:bg-[#1E1C2A] border border-[#D4AF37]/45 text-[#F5E6B8] font-brand text-[10px] sm:text-xs font-bold leading-none uppercase tracking-[0.04em] transition-all cursor-pointer"
               >
-                {SUPPORTED_LOCALES.map((loc) => (
-                  <option
-                    key={loc.code}
-                    value={loc.code}
-                    className="bg-[#111016] text-[#FAF8F5]"
+                <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#E5C87E] shrink-0" />
+                <span>{locale}</span>
+              </button>
+
+              {langMenuOpen && (
+                <div
+                  ref={langMenuRef}
+                  role="menu"
+                  aria-label={t.nav.languageMenuTitle}
+                  data-testid="language-popover-menu"
+                  style={
+                    langMenuShiftX !== 0
+                      ? { transform: `translateX(${langMenuShiftX}px)` }
+                      : undefined
+                  }
+                  className={`absolute top-full mt-2 z-50 w-[265px] sm:w-[295px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/50 shadow-[0_22px_55px_-12px_rgba(0,0,0,0.96),0_0_24px_-8px_rgba(212,175,55,0.28)] overflow-hidden ${
+                    locale === 'AR' ? 'left-0' : 'right-0'
+                  }`}
+                >
+                  <div className="px-4 py-2.5 border-b border-[#D4AF37]/25 bg-[#111016]">
+                    <p className="font-brand text-[10px] uppercase tracking-[0.2em] text-[#E5C87E] font-semibold">
+                      {t.nav.languageMenuTitle}
+                    </p>
+                  </div>
+
+                  <div className="p-1.5 space-y-1">
+                    {SUPPORTED_LOCALES.map((loc) => {
+                      const isActive = locale === loc.code;
+                      return (
+                        <button
+                          key={loc.code}
+                          type="button"
+                          role="menuitem"
+                          data-testid={`locale-option-${loc.code}`}
+                          aria-current={isActive ? 'true' : undefined}
+                          onClick={() => {
+                            handleChangeLocale(loc.code);
+                            setLangMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-[#D4AF37]/15 border border-[#E5C87E]/55 text-[#F5E6B8]'
+                              : 'border border-transparent text-zinc-300 hover:bg-white/[0.04] hover:text-[#F5E6B8]'
+                          }`}
+                        >
+                          <span className="text-xs font-medium tracking-wide">
+                            {loc.menuLabel}
+                          </span>
+                          {isActive && (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    data-testid="language-popover-fx-footer"
+                    className="px-4 py-2.5 border-t border-[#D4AF37]/25 bg-[#0F0E14] flex flex-col gap-0.5"
                   >
-                    {loc.code}
-                  </option>
-                ))}
-              </select>
+                    <span className="font-brand text-[9px] uppercase tracking-[0.18em] text-[#D8BE82]">
+                      {t.nav.liveExchangeRate}
+                    </span>
+                    <span className="font-mono-tabular text-[11px] text-[#F5E6B8]">
+                      {t.nav.rateUpdatedPrefix} {formatLiveFxRateDisplay(locale, fxRates)}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <a
@@ -1631,7 +1747,7 @@ export default function App() {
               data-testid="header-concierge-cta"
             >
               <MessageCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 text-zinc-950" />
-              <span>CONCIERGE WA</span>
+              <span>{t.nav.conciergeWaShort}</span>
             </a>
 
             <a
@@ -1702,7 +1818,10 @@ export default function App() {
                       pendingInquiry.fragrance,
                       pendingInquiry.volume,
                       undefined,
-                      registeredEmail || undefined
+                      registeredEmail || undefined,
+                      undefined,
+                      locale,
+                      fxRates
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1718,7 +1837,10 @@ export default function App() {
                       pendingInquiry.fragrance,
                       pendingInquiry.volume,
                       undefined,
-                      registeredEmail || undefined
+                      registeredEmail || undefined,
+                      undefined,
+                      locale,
+                      fxRates
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1736,7 +1858,7 @@ export default function App() {
                 onClick={() => setEmailToastMessage(null)}
                 className="text-zinc-400 hover:text-white cursor-pointer"
               >
-                Tutup ✕
+                {t.nav.emailToastClose}
               </button>
             </div>
           </div>
@@ -1754,6 +1876,8 @@ export default function App() {
             )}
             customOrders={customOrders}
             settings={siteSettings}
+            locale={locale}
+            fxRates={fxRates}
             onSelectInvoiceId={(newId) => navigateToInvoice(newId)}
             onBackToCatalog={() => navigateToShowroom()}
             onOpenOrderTracking={(resi) =>
@@ -1770,6 +1894,7 @@ export default function App() {
             smartOrder={route.smartOrder}
             customOrders={customOrders}
             settings={siteSettings}
+            locale={locale}
             onBackToCatalog={() => navigateToShowroom()}
             onOpenInvoice={(invId) => navigateToInvoice(invId, route.smartOrder)}
             onRefreshFromCloud={syncFromCloudVault}
@@ -1923,7 +2048,7 @@ export default function App() {
                                   20% — 30%
                                 </span>
                                 <span className="text-[9px] tracking-[0.22em] text-[#C5A059]/80 uppercase">
-                                  DI BAWAH VALUASI RITEL RESMI
+                                  {t.directCuration.belowRetailBadge}
                                 </span>
                               </div>
                             )}
@@ -2104,6 +2229,7 @@ export default function App() {
                       fragrance={fragrance}
                       registeredEmail={registeredEmail}
                       locale={locale}
+                      fxRates={fxRates}
                       onOpenDossier={(item, vol) =>
                         setSelectedDossier({ fragrance: item, volume: vol })
                       }
@@ -2123,7 +2249,7 @@ export default function App() {
                     className="min-h-[50px] px-7 py-3.5 rounded-xl btn-luxury-gold font-brand text-xs font-bold uppercase tracking-[0.18em] transition-all duration-300 flex items-center justify-center gap-2.5 cursor-pointer"
                     data-testid="open-urban-from-apex-btn"
                   >
-                    <span>LIHAT KOLEKSI 02. URBAN SIGNATURES →</span>
+                    <span>{t.tiers.exploreUrbanBtn}</span>
                   </button>
                   <button
                     type="button"
@@ -2131,7 +2257,7 @@ export default function App() {
                     className="min-h-[50px] px-7 py-3.5 rounded-xl bg-[#14131B]/95 hover:bg-[#E5C87E] text-[#F5E6B8] hover:text-zinc-950 border border-[#D4AF37]/65 hover:border-[#F5E6B8] font-brand text-xs font-bold uppercase tracking-[0.18em] transition-all duration-300 shadow-[0_10px_28px_-10px_rgba(212,175,55,0.3)] flex items-center justify-center gap-2.5 cursor-pointer"
                     data-testid="explore-all-houses-apex-btn"
                   >
-                    <span>JELAJAHI SELURUH 83 KOLEKSI DI 19 HOUSES →</span>
+                    <span>{t.tiers.exploreAll83Btn}</span>
                   </button>
                 </div>
               </ScrollReveal>
@@ -2200,6 +2326,7 @@ export default function App() {
                       fragrance={fragrance}
                       registeredEmail={registeredEmail}
                       locale={locale}
+                      fxRates={fxRates}
                       onOpenDossier={(item, vol) =>
                         setSelectedDossier({ fragrance: item, volume: vol })
                       }
@@ -2219,7 +2346,7 @@ export default function App() {
                     className="min-h-[50px] px-7 py-3.5 rounded-xl bg-[#14131B]/95 hover:bg-[#E5C87E] text-[#F5E6B8] hover:text-zinc-950 border border-[#D4AF37]/65 hover:border-[#F5E6B8] font-brand text-xs font-bold uppercase tracking-[0.18em] transition-all duration-300 shadow-[0_10px_28px_-10px_rgba(212,175,55,0.3)] flex items-center justify-center gap-2.5 cursor-pointer"
                     data-testid="explore-all-houses-urban-btn"
                   >
-                    <span>JELAJAHI SELURUH 83 KOLEKSI DI 19 HOUSES →</span>
+                    <span>{t.tiers.exploreAll83Btn}</span>
                   </button>
                 </div>
               </ScrollReveal>
@@ -2242,6 +2369,7 @@ export default function App() {
           <BrandHierarchyExplorer
             registeredEmail={registeredEmail}
             locale={locale}
+            fxRates={fxRates}
             whatsappNumber={siteSettings.whatsappNumber}
             telegramUsername={siteSettings.telegramUsername}
             onOpenDossier={(item, vol) =>
@@ -2375,7 +2503,7 @@ export default function App() {
                         data-testid="footer-instagram-link"
                       >
                         <Instagram className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
-                        <span>Instagram @vorvanofficial</span>
+                        <span>{t.footer.instagramLabel}</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
                       </a>
                     </li>
@@ -2388,7 +2516,7 @@ export default function App() {
                         data-testid="footer-whatsapp-link"
                       >
                         <MessageCircle className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
-                        <span>WhatsApp Concierge</span>
+                        <span>{t.footer.whatsappLabel}</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
                       </a>
                     </li>
@@ -2401,7 +2529,7 @@ export default function App() {
                         data-testid="footer-telegram-link"
                       >
                         <Send className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
-                        <span>Telegram VIP Concierge</span>
+                        <span>{t.footer.telegramLabel}</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[#E5C87E] shrink-0" />
                       </a>
                     </li>
@@ -2446,7 +2574,7 @@ export default function App() {
         >
           <Sparkles className="w-[18px] h-[18px] shrink-0" />
           <span className="font-brand text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap leading-none">
-            SHOWROOM
+            {t.nav.mobileShowroom}
           </span>
         </button>
 
@@ -2462,7 +2590,7 @@ export default function App() {
         >
           <Crown className="w-[18px] h-[18px] shrink-0" />
           <span className="font-brand text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap leading-none">
-            APEX
+            {t.nav.mobileApex}
           </span>
         </button>
 
@@ -2478,7 +2606,7 @@ export default function App() {
         >
           <Gem className="w-[18px] h-[18px] shrink-0" />
           <span className="font-brand text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap leading-none">
-            URBAN
+            {t.nav.mobileUrban}
           </span>
         </button>
 
@@ -2494,7 +2622,7 @@ export default function App() {
         >
           <Compass className="w-[18px] h-[18px] shrink-0" />
           <span className="font-brand text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap leading-none">
-            19 HOUSES
+            {t.nav.mobileHouses}
           </span>
         </button>
 
@@ -2510,7 +2638,7 @@ export default function App() {
         >
           <PackageSearch className="w-[18px] h-[18px] shrink-0" />
           <span className="font-brand text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap leading-none">
-            CEK RESI
+            {t.nav.mobileTrack}
           </span>
         </button>
 
@@ -2526,7 +2654,7 @@ export default function App() {
         >
           <FileCheck2 className="w-[18px] h-[18px] shrink-0" />
           <span className="font-brand text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.04em] whitespace-nowrap leading-none">
-            INVOICE
+            {t.nav.mobileInvoice}
           </span>
         </button>
       </nav>
@@ -2537,6 +2665,8 @@ export default function App() {
         fragrance={selectedDossier?.fragrance || null}
         initialVolume={selectedDossier?.volume}
         registeredEmail={registeredEmail}
+        locale={locale}
+        fxRates={fxRates}
         onClose={() => setSelectedDossier(null)}
         onRequireEmailGateway={(frag, vol) => {
           setSelectedDossier(null);
@@ -2549,6 +2679,7 @@ export default function App() {
         isOpen={emailGatewayOpen}
         pendingFragrance={pendingInquiry}
         conciergeEmail={siteSettings.conciergeEmail}
+        locale={locale}
         onClose={() => setEmailGatewayOpen(false)}
         onSuccessRegister={handleEmailRegistered}
       />
@@ -2584,6 +2715,7 @@ export default function App() {
 
       <B2BWholesaleModal
         isOpen={b2bModalOpen}
+        locale={locale}
         onClose={() => setB2BModalOpen(false)}
       />
     </div>

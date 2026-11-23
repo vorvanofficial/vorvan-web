@@ -41,7 +41,7 @@ export const ReturnPolicyContent: React.FC<ReturnPolicyProps> = ({
               type="button"
               onClick={onClose}
               className="absolute -top-2 right-0 p-2 text-zinc-400 hover:text-white transition-colors cursor-pointer z-10"
-              aria-label="Tutup Kebijakan Retur"
+              aria-label={t.title}
             >
               <X className="w-5 h-5" />
             </button>
@@ -75,7 +75,7 @@ export const ReturnPolicyContent: React.FC<ReturnPolicyProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
         {t.clauses.map((clause, idx) => {
           const IconComponent = icons[idx % icons.length];
-          const sealTitle = SEAL_TITLES[idx] || t.clausePrefix;
+          const sealTitle = t.sealTitles?.[idx] || SEAL_TITLES[idx] || t.clausePrefix;
 
           return (
             <ScrollReveal
@@ -161,7 +161,7 @@ export const ReturnPolicyContent: React.FC<ReturnPolicyProps> = ({
         className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-sm overflow-y-auto"
         role="dialog"
         aria-modal="true"
-        aria-label="Kebijakan Retur dan Jaminan VORVAN"
+        aria-label={t.title}
       >
         <div className="w-full max-w-4xl rounded-2xl bg-[#111016] border border-[#D4AF37]/40 p-6 sm:p-10 my-auto">
           {inner}
