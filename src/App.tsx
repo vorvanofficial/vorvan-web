@@ -1922,19 +1922,10 @@ export default function App() {
 
                   {/* Unboxed Editorial Kicker: PRIVATE FRAGRANCE CURATION · DIRECT INTERNATIONAL ARCHIVE */}
                   <div
-                    className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-brand text-[10px] sm:text-xs text-[#E5C87E] uppercase tracking-[0.22em] font-semibold text-center"
+                    className="flex items-center justify-center font-brand text-[10px] sm:text-xs text-[#E5C87E] uppercase tracking-[0.22em] font-semibold text-center"
                     data-testid="hero-kicker-subtitle"
                   >
                     <span>{t.hero.kickerLeft}</span>
-                    <span
-                      aria-hidden="true"
-                      className="hidden sm:inline text-[#D4AF37]"
-                    >
-                      •
-                    </span>
-                    <span className="text-[#FAF8F5]/90">
-                      {t.hero.kickerRight}
-                    </span>
                   </div>
 
                   {/* Main Editorial Headline with Semi-Gold Shimmer */}

@@ -90,7 +90,6 @@ export interface TranslationDictionary {
   hero: {
     scriptCrown: string;
     kickerLeft: string;
-    kickerRight: string;
     headline: string;
     narrativePrefix: string;
     narrativeMiddle: string;
@@ -579,7 +578,6 @@ export const TRANSLATIONS: Record<SupportedLocale, TranslationDictionary> = {
     hero: {
       scriptCrown: 'La Collection Privée d’Europe',
       kickerLeft: 'PRIVATE FRAGRANCE CURATION · DIRECT INTERNATIONAL ARCHIVE',
-      kickerRight: 'LIFESTYLE FOR EVERYONE',
       headline:
         'Gerbang Eksklusif Menuju Mahakarya Wewangian Dunia Tanpa Batasan Ritel Konvensional.',
       narrativePrefix: 'Selamat datang di ruang kurasi privat ',
@@ -1187,7 +1185,6 @@ export const TRANSLATIONS: Record<SupportedLocale, TranslationDictionary> = {
     hero: {
       scriptCrown: 'La Collection Privée d’Europe',
       kickerLeft: 'PRIVATE FRAGRANCE CURATION · DIRECT INTERNATIONAL ARCHIVE',
-      kickerRight: 'LIFESTYLE FOR EVERYONE',
       headline:
         'The Exclusive Gateway to World-Class Olfactory Masterpieces Beyond Conventional Retail.',
       narrativePrefix: 'Welcome to the private curation vault of ',
@@ -1795,7 +1792,6 @@ export const TRANSLATIONS: Record<SupportedLocale, TranslationDictionary> = {
     hero: {
       scriptCrown: 'La Collection Privée d’Europe',
       kickerLeft: 'PRIVATE FRAGRANCE CURATION · DIRECT INTERNATIONAL ARCHIVE',
-      kickerRight: 'LIFESTYLE FOR EVERYONE',
       headline:
         'Le Sanctuaire Exclusif des Chefs-d’Œuvre de la Haute Parfumerie Mondiale.',
       narrativePrefix: 'Bienvenue dans le salon privé de ',
@@ -2405,7 +2401,6 @@ export const TRANSLATIONS: Record<SupportedLocale, TranslationDictionary> = {
     hero: {
       scriptCrown: 'La Collection Privée d’Europe',
       kickerLeft: 'PRIVATE FRAGRANCE CURATION · DIRECT INTERNATIONAL ARCHIVE',
-      kickerRight: 'LIFESTYLE FOR EVERYONE',
       headline:
         'بوابتك الحصرية إلى أرقى روائع العطور العالمية خارج حدود التجزئة التقليدية.',
       narrativePrefix: 'مرحباً بكم في المعرض الخاص لعلامة ',
@@ -2994,7 +2989,6 @@ export const TRANSLATIONS: Record<SupportedLocale, TranslationDictionary> = {
     hero: {
       scriptCrown: 'La Collection Privée d’Europe',
       kickerLeft: 'PRIVATE FRAGRANCE CURATION · DIRECT INTERNATIONAL ARCHIVE',
-      kickerRight: 'LIFESTYLE FOR EVERYONE',
       headline: '突破传统零售界限，通往世界殿堂级高定香氛的私密之门。',
       narrativePrefix: '欢迎莅临 ',
       narrativeMiddle:
