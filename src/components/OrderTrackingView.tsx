@@ -872,7 +872,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                   <p className="text-xs sm:text-sm text-amber-100 font-medium leading-relaxed">
                     {locale === 'ID'
                       ? '🤝 PROTOKOL INSPEKSI SERAH TERIMA COD: Silakan periksa keutuhan segel kemasan dan fungsi semprotan (sprayer) secara langsung bersama Kurir VIP VORVAN saat serah terima di tempat.'
-                      : activeRecord.unboxingNotice}
+                      : activeRecord.boxInspectionNote}
                   </p>
                 </div>
               </div>
@@ -887,7 +887,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                     {t.unboxingWarningHeading}
                   </p>
                   <p className="text-xs sm:text-sm text-amber-100 font-medium leading-relaxed">
-                    {activeRecord.unboxingNotice}
+                    {activeRecord.boxInspectionNote}
                   </p>
                 </div>
               </div>

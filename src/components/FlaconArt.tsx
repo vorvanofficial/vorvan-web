@@ -47,23 +47,17 @@ const FlaconArtComponent: React.FC<FlaconArtProps> = ({
 
   return (
     <div
-      className={`relative w-full h-full flex items-center justify-center overflow-hidden select-none ${className}`}
+      className={`vorvan-flacon-stage isolate relative w-full h-full flex items-center justify-center overflow-hidden p-0 select-none ${className}`}
       style={{
+        colorScheme: 'only dark',
+        padding: 0,
+        overflow: 'hidden',
         background:
-          'radial-gradient(circle at 50% 50%, rgba(235, 223, 200, 0.92) 0%, rgba(195, 170, 125, 0.55) 42%, rgba(28, 22, 14, 0.9) 75%, #0d0d0d 100%)',
+          'radial-gradient(circle at 50% 48%, rgba(235, 223, 200, 0.94) 0%, rgba(195, 170, 125, 0.62) 40%, rgba(30, 24, 16, 0.92) 74%, #0d0d0d 100%)',
       }}
       aria-label={`${fragrance.house} ${fragrance.name} ${activeVolume}`}
     >
-      {/* Subtle Vignette Frame to Blend Seamlessly into the Obsidian Card */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse 86% 88% at 50% 50%, transparent 58%, rgba(13, 13, 13, 0.72) 88%, #0d0d0d 100%)',
-        }}
-      />
-
-      {/* Curated Perfume Bottle Photo with Champagne Spotlight Blend & Soft Radial Edge Mask */}
+      {/* Curated Perfume Bottle Photo with Luminous Champagne Spotlight, Multiply Blend & Soft Oval Edge Mask */}
       <img
         src={imgSrc}
         alt={`${fragrance.house} — ${fragrance.name} (${activeVolume})`}
@@ -72,13 +66,26 @@ const FlaconArtComponent: React.FC<FlaconArtProps> = ({
         decoding="async"
         onError={handleImageError}
         style={{
+          mixBlendMode: 'multiply',
           WebkitMaskImage:
-            'radial-gradient(ellipse 78% 82% at 50% 50%, black 65%, transparent 100%)',
+            'radial-gradient(ellipse 47% 49% at 50% 50%, #000000 58%, rgba(0,0,0,0.65) 78%, transparent 98%)',
           maskImage:
-            'radial-gradient(ellipse 78% 82% at 50% 50%, black 65%, transparent 100%)',
+            'radial-gradient(ellipse 47% 49% at 50% 50%, #000000 58%, rgba(0,0,0,0.65) 78%, transparent 98%)',
+          filter: 'contrast(1.04) brightness(1.02)',
         }}
-        className="relative z-10 w-full h-full max-h-[290px] object-contain p-3 sm:p-4 mix-blend-multiply group-hover:scale-105 transition-transform duration-700"
+        className="relative z-[5] w-full h-full object-contain p-2.5 mix-blend-multiply group-hover:scale-105 transition-transform duration-700"
         data-testid={`flacon-img-${fragrance.id}`}
+      />
+
+      {/* Delicate Perimeter Vignette to Melt Outer Edges Smoothly into Obsidian Card */}
+      <div
+        className="vorvan-flacon-vignette pointer-events-none absolute inset-0 z-10"
+        style={{
+          colorScheme: 'only dark',
+          background:
+            'radial-gradient(ellipse 86% 88% at 50% 50%, transparent 55%, rgba(13, 13, 13, 0.68) 84%, #0d0d0d 100%)',
+          boxShadow: 'inset 0 0 18px 4px rgba(13, 13, 13, 0.85)',
+        }}
       />
     </div>
   );

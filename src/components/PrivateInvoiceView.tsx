@@ -37,6 +37,7 @@ import {
   formatIDRCurrency,
   formatIdrEquivalent,
   formatLegalTimestampWIB,
+  hasValidCourierAwb,
   isCodShippingMethod,
   loadCodAgreedMap,
   loadCustomAdminOrders,
@@ -1236,9 +1237,19 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
                 )}
               </p>
               <p className="text-zinc-400 leading-relaxed">
-                {locale === 'ID' ||
-                (!baseInvoice.notes?.startsWith('Metode Pengiriman:') &&
-                  !baseInvoice.notes?.startsWith('Metode Penyerahan:'))
+                {locale === 'ID'
+                  ? baseInvoice.notes
+                  : baseInvoice.notes ===
+                    'Tagihan privat terenkripsi VORVAN. Dilengkapi proteksi klaim video unboxing utuh & inspeksi kualitas segel Vault berlapis.'
+                  ? locale === 'EN'
+                    ? 'VORVAN encrypted private invoice. Protected by continuous unedited unboxing video claim warranty & multi-layer Vault seal quality inspection.'
+                    : locale === 'FR'
+                    ? 'Facture privée chiffrée VORVAN. Couverte par la garantie vidéo de déballage continu et le contrôle qualité multi-couches du sceau Vault.'
+                    : locale === 'AR'
+                    ? 'فاتورة VORVAN الخاصة المشفرة. مشمولة بضمان فيديو فتح الصندوق المتواصل وفحص جودة ختم الخزنة متعدد الطبقات.'
+                    : 'VORVAN 加密私人账单。享有全程无剪辑开箱视频理赔保障及多层 Vault 封条品质检验。'
+                  : !baseInvoice.notes?.startsWith('Metode Pengiriman:') &&
+                    !baseInvoice.notes?.startsWith('Metode Penyerahan:')
                   ? baseInvoice.notes
                   : isCodOrder
                   ? locale === 'EN'

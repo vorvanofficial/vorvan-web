@@ -1,6 +1,23 @@
 @import "tailwindcss";
 
 @layer base {
+  :root,
+  html,
+  body {
+    color-scheme: only dark !important;
+    forced-color-adjust: none !important;
+    -webkit-forced-color-adjust: none !important;
+    background-color: #050505 !important;
+    color: #F5F2EB !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    forced-color-adjust: none !important;
+    -webkit-forced-color-adjust: none !important;
+  }
+
   :root {
     --font-display: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
     --font-editorial: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
@@ -21,15 +38,33 @@
     font-size: 17px;
     line-height: 1.65;
     letter-spacing: 0.015em;
-    background-color: #0B0A0E;
-    color: #FAF8F5;
     overflow-x: hidden;
     width: 100%;
     max-width: 100vw;
   }
 
-  h1, h2, h3, .font-serif-luxury {
+  h1, h2, h3, h4, h5, h6, .font-serif-luxury {
     font-family: var(--font-display);
+    color-scheme: only dark !important;
+    forced-color-adjust: none !important;
+    -webkit-forced-color-adjust: none !important;
+  }
+
+  button,
+  [type='button'],
+  [type='submit'],
+  [type='reset'],
+  input,
+  select,
+  textarea {
+    color-scheme: only dark !important;
+    forced-color-adjust: none !important;
+    -webkit-forced-color-adjust: none !important;
+  }
+
+  select option {
+    background-color: #0F0E12 !important;
+    color: #F5F2EB !important;
   }
 
   .font-editorial {
@@ -57,13 +92,17 @@
   }
 }
 
-/* Semi-Gold & Champagne Luxury Text Utilities */
+/* Semi-Gold & Champagne Luxury Text Utilities (Theme-Locked) */
 .text-gold-champagne {
-  color: #E5C87E;
+  color: #E5C87E !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
 }
 
 .text-gold-soft {
-  color: #D8BE82;
+  color: #D8BE82 !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
 }
 
 .text-gold-shimmer {
@@ -74,10 +113,14 @@
     #FFF6D6 55%,
     #C8A24A 85%,
     #F3E2AD 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  ) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: transparent !important;
+  color-scheme: only dark !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
 }
 
 .btn-luxury-gold {
@@ -86,12 +129,15 @@
     #DFC075 0%,
     #F4E6BA 45%,
     #C79F4B 100%
-  );
-  color: #0D0B07;
-  border: 1px solid rgba(250, 236, 190, 0.85);
+  ) !important;
+  color: #0D0B07 !important;
+  border: 1px solid rgba(250, 236, 190, 0.85) !important;
   box-shadow:
     0 6px 22px -6px rgba(212, 175, 55, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  color-scheme: only dark !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
 }
 
 .btn-luxury-gold:hover {
@@ -100,10 +146,65 @@
     #EBD08A 0%,
     #FFF3CF 50%,
     #D6AE5A 100%
-  );
+  ) !important;
+  color: #0D0B07 !important;
   box-shadow:
     0 8px 26px -4px rgba(212, 175, 55, 0.58),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+}
+
+/* Perfume Bottle Photo Stage Lock — Luminous Champagne Spotlight, Full Uncropped Bottle & Seamless Edge Blend */
+.vorvan-flacon-stage {
+  isolation: isolate;
+  color-scheme: only dark !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(235, 223, 200, 0.94) 0%,
+    rgba(195, 170, 125, 0.62) 40%,
+    rgba(30, 24, 16, 0.92) 74%,
+    #0d0d0d 100%
+  ) !important;
+}
+
+.vorvan-flacon-stage img {
+  color-scheme: only dark !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 10px !important;
+  object-fit: contain !important;
+  mix-blend-mode: multiply !important;
+  -webkit-mask-image: radial-gradient(
+    ellipse 47% 49% at 50% 50%,
+    #000000 58%,
+    rgba(0, 0, 0, 0.65) 78%,
+    transparent 98%
+  ) !important;
+  mask-image: radial-gradient(
+    ellipse 47% 49% at 50% 50%,
+    #000000 58%,
+    rgba(0, 0, 0, 0.65) 78%,
+    transparent 98%
+  ) !important;
+  filter: contrast(1.04) brightness(1.02) !important;
+}
+
+.vorvan-flacon-vignette {
+  color-scheme: only dark !important;
+  forced-color-adjust: none !important;
+  -webkit-forced-color-adjust: none !important;
+  background: radial-gradient(
+    ellipse 86% 88% at 50% 50%,
+    transparent 55%,
+    rgba(13, 13, 13, 0.68) 84%,
+    #0d0d0d 100%
+  ) !important;
+  box-shadow: inset 0 0 18px 4px rgba(13, 13, 13, 0.85) !important;
 }
 
 /* Uniform Header Right-Zone Action Controls (ID, CONCIERGE WA, TG, IG) */

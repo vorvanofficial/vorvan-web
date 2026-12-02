@@ -4542,5 +4542,83 @@ test('58. Full 5-language localization (ID, EN, FR, AR, ZH), live FX currency co
   assert.ok(invoiceViewCode.includes('formatIdrEquivalent'));
 });
 
+test('59. Global Dark-Gold color-scheme lock prevents browser light/dark auto-inversion across HTML, CSS, headings, buttons, and FlaconArt perfume backgrounds', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const indexHtml = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+  const cssCode = fs.readFileSync(path.join(process.cwd(), 'src', 'index.css'), 'utf8');
+  const flaconCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'FlaconArt.tsx'),
+    'utf8'
+  );
+
+  // 1. HTML meta tags & forced dark lock
+  assert.ok(indexHtml.includes('<meta name="color-scheme" content="only dark" />'));
+  assert.ok(indexHtml.includes('<meta name="supported-color-schemes" content="dark" />'));
+  assert.ok(indexHtml.includes('<meta name="theme-color" content="#050505" />'));
+  assert.ok(indexHtml.includes('color-scheme: only dark !important;'));
+  assert.ok(indexHtml.includes('forced-color-adjust: none !important;'));
+  assert.ok(indexHtml.includes('-webkit-forced-color-adjust: none !important;'));
+
+  // 2. Global CSS lock rules for root, headings, buttons, gold text, and bottle photo stages
+  assert.ok(cssCode.includes('color-scheme: only dark !important;'));
+  assert.ok(cssCode.includes('forced-color-adjust: none !important;'));
+  assert.ok(cssCode.includes('-webkit-forced-color-adjust: none !important;'));
+  assert.ok(cssCode.includes('background-color: #050505 !important;'));
+  assert.ok(cssCode.includes('color: #F5F2EB !important;'));
+  assert.ok(cssCode.includes('-webkit-text-fill-color: transparent !important;'));
+  assert.ok(cssCode.includes('.vorvan-flacon-stage'));
+  assert.ok(cssCode.includes('isolation: isolate;'));
+  assert.ok(cssCode.includes('.btn-luxury-gold'));
+
+  // 3. FlaconArt uses locked vorvan-flacon-stage + isolate
+  assert.ok(flaconCode.includes('vorvan-flacon-stage'));
+  assert.ok(flaconCode.includes('isolate'));
+  assert.ok(flaconCode.includes("colorScheme: 'only dark'"));
+});
+
+test('60. Perfume bottle frames use luminous champagne spotlight, uncropped object-contain framing, 92% radial ellipse feather, and delicate obsidian vignette with zero square border', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const cssCode = fs.readFileSync(path.join(process.cwd(), 'src', 'index.css'), 'utf8');
+  const flaconCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'FlaconArt.tsx'),
+    'utf8'
+  );
+  const cardCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'FragranceCard.tsx'),
+    'utf8'
+  );
+  const modalCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'FragranceDossierModal.tsx'),
+    'utf8'
+  );
+
+  // 1. Luminous champagne spotlight & seamless radial feather in src/index.css
+  assert.ok(cssCode.includes('padding: 0 !important;'));
+  assert.ok(cssCode.includes('overflow: hidden !important;'));
+  assert.ok(cssCode.includes('rgba(235, 223, 200, 0.94) 0%'));
+  assert.ok(cssCode.includes('rgba(195, 170, 125, 0.62) 40%'));
+  assert.ok(cssCode.includes('object-fit: contain !important;'));
+  assert.ok(cssCode.includes('mix-blend-mode: multiply !important;'));
+  assert.ok(cssCode.includes('ellipse 47% 49% at 50% 50%'));
+  assert.ok(cssCode.includes('filter: contrast(1.04) brightness(1.02) !important;'));
+  assert.ok(cssCode.includes('.vorvan-flacon-vignette'));
+  assert.ok(cssCode.includes('rgba(13, 13, 13, 0.68) 84%'));
+
+  // 2. FlaconArt uses object-contain uncropped bottle, 98% edge feather within half-axis bounds, and vignette overlay above photo
+  assert.ok(flaconCode.includes('object-contain p-2.5'));
+  assert.ok(flaconCode.includes('vorvan-flacon-vignette'));
+  assert.ok(flaconCode.includes('ellipse 47% 49% at 50% 50%'));
+
+  // 3. FragranceCard and FragranceDossierModal use p-0 overflow-hidden dark container
+  assert.ok(cardCode.includes('p-0 overflow-hidden bg-[#070605]'));
+  assert.ok(modalCode.includes('p-0 rounded-xl overflow-hidden bg-[#070605]'));
+});
+
+
+
 
 

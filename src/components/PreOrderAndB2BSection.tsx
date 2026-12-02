@@ -651,7 +651,7 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 bg-white text-zinc-950 text-xs font-semibold uppercase tracking-wider cursor-pointer"
+              className="px-5 py-2.5 rounded-lg btn-luxury-gold text-[#0D0B07] text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
               {tB2b.doneBtn}
             </button>
@@ -795,7 +795,7 @@ export const B2BWholesaleModal: React.FC<B2BWholesaleModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-6 py-3 bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold uppercase tracking-[0.14em] cursor-pointer"
+                className="px-6 py-3 rounded-lg btn-luxury-gold text-[#0D0B07] text-xs font-bold uppercase tracking-[0.14em] cursor-pointer"
                 data-testid="submit-b2b-btn"
               >
                 {tB2b.submitBtn}

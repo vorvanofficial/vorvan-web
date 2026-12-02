@@ -84,7 +84,7 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
       <div className="flex flex-col flex-1">
         {/* 1. Foto Produk — Rasio Seragam aspect-[4/5] */}
         <div
-          className="relative aspect-[4/5] w-full shrink-0 overflow-hidden border-b border-[#D4AF37]/20"
+          className="relative aspect-[4/5] w-full shrink-0 p-0 overflow-hidden bg-[#070605] border-b border-[#D4AF37]/20"
           data-testid={`fragrance-photo-frame-${fragrance.id}`}
         >
           <FlaconArt fragrance={fragrance} selectedVolume={selectedVolume} />

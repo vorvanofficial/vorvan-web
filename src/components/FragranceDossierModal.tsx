@@ -114,7 +114,7 @@ export const FragranceDossierModal: React.FC<FragranceDossierModalProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Left Flacon & Specs */}
           <div className="lg:col-span-5 bg-[#0D0D0F] p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-zinc-800">
-            <div className="aspect-[4/5] w-full rounded-xl overflow-hidden border border-[#D4AF37]/20">
+            <div className="aspect-[4/5] w-full p-0 rounded-xl overflow-hidden bg-[#070605] border border-[#D4AF37]/20">
               <FlaconArt fragrance={fragrance} selectedVolume={selectedVolume} />
             </div>
 
@@ -221,10 +221,10 @@ export const FragranceDossierModal: React.FC<FragranceDossierModalProps> = ({
                       key={vol}
                       type="button"
                       onClick={() => setSelectedVolume(vol)}
-                      className={`px-3 py-1.5 text-xs font-mono-tabular border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-3 py-1.5 text-xs font-mono-tabular border transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
                         selectedVolume === vol
-                          ? 'bg-white text-zinc-950 border-white font-semibold'
-                          : 'bg-transparent text-zinc-300 border-zinc-700 hover:border-zinc-400'
+                          ? 'btn-luxury-gold text-[#0D0B07] border-[#F5E6B8] font-semibold'
+                          : 'bg-[#0D0D10] text-zinc-300 border-zinc-700 hover:border-[#D4AF37]/60'
                       }`}
                     >
                       {vol}
