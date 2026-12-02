@@ -157,7 +157,7 @@ const FragranceCardComponent: React.FC<FragranceCardProps> = ({
                 onClick={() => setSelectedVolume(vol)}
                 className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-mono-tabular transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
                   selectedVolume === vol
-                    ? 'bg-gradient-to-r from-[#E5C87E] to-[#D4AF37] text-zinc-950 border-[#E5C87E] font-bold'
+                    ? 'btn-luxury-gold text-[#0D0B07] border-[#E5C87E] font-bold'
                     : 'bg-[#14131A] text-zinc-300 border-[#D4AF37]/30 hover:text-[#F5E6B8]'
                 }`}
               >

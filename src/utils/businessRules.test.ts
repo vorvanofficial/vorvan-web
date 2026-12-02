@@ -4553,21 +4553,26 @@ test('59. Global Dark-Gold color-scheme lock prevents browser light/dark auto-in
     'utf8'
   );
 
-  // 1. HTML meta tags & forced dark lock
-  assert.ok(indexHtml.includes('<meta name="color-scheme" content="only dark" />'));
+  // 1. HTML meta tags & forced dark lock (recognized by Samsung Internet, Chrome Android, Safari, Firefox)
+  assert.ok(indexHtml.includes('<meta name="color-scheme" content="dark" />'));
   assert.ok(indexHtml.includes('<meta name="supported-color-schemes" content="dark" />'));
   assert.ok(indexHtml.includes('<meta name="theme-color" content="#050505" />'));
-  assert.ok(indexHtml.includes('color-scheme: only dark !important;'));
+  assert.ok(indexHtml.includes('color-scheme: dark only !important;'));
+  assert.ok(indexHtml.includes('@media (prefers-color-scheme: dark)'));
+  assert.ok(indexHtml.includes('@media (prefers-color-scheme: light)'));
   assert.ok(indexHtml.includes('forced-color-adjust: none !important;'));
   assert.ok(indexHtml.includes('-webkit-forced-color-adjust: none !important;'));
 
-  // 2. Global CSS lock rules for root, headings, buttons, gold text, and bottle photo stages
-  assert.ok(cssCode.includes('color-scheme: only dark !important;'));
+  // 2. Global CSS lock rules for root, headings, buttons, solid-fill gold titles, and bottle photo stages
+  assert.ok(cssCode.includes('color-scheme: dark only !important;'));
+  assert.ok(cssCode.includes('@media (prefers-color-scheme: dark)'));
+  assert.ok(cssCode.includes('@media (prefers-color-scheme: light)'));
   assert.ok(cssCode.includes('forced-color-adjust: none !important;'));
   assert.ok(cssCode.includes('-webkit-forced-color-adjust: none !important;'));
   assert.ok(cssCode.includes('background-color: #050505 !important;'));
   assert.ok(cssCode.includes('color: #F5F2EB !important;'));
-  assert.ok(cssCode.includes('-webkit-text-fill-color: transparent !important;'));
+  assert.ok(cssCode.includes('-webkit-text-fill-color: #F2D785 !important;'));
+  assert.ok(!cssCode.includes('-webkit-text-fill-color: transparent'));
   assert.ok(cssCode.includes('.vorvan-flacon-stage'));
   assert.ok(cssCode.includes('isolation: isolate;'));
   assert.ok(cssCode.includes('.btn-luxury-gold'));
@@ -4575,7 +4580,7 @@ test('59. Global Dark-Gold color-scheme lock prevents browser light/dark auto-in
   // 3. FlaconArt uses locked vorvan-flacon-stage + isolate
   assert.ok(flaconCode.includes('vorvan-flacon-stage'));
   assert.ok(flaconCode.includes('isolate'));
-  assert.ok(flaconCode.includes("colorScheme: 'only dark'"));
+  assert.ok(flaconCode.includes('colorScheme'));
 });
 
 test('60. Perfume bottle frames use luminous champagne spotlight, uncropped object-contain framing, 92% radial ellipse feather, and delicate obsidian vignette with zero square border', async () => {

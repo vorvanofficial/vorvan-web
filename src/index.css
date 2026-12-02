@@ -4,11 +4,31 @@
   :root,
   html,
   body {
-    color-scheme: only dark !important;
+    color-scheme: dark only !important;
     forced-color-adjust: none !important;
     -webkit-forced-color-adjust: none !important;
     background-color: #050505 !important;
     color: #F5F2EB !important;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root,
+    html,
+    body {
+      color-scheme: dark only !important;
+      background-color: #050505 !important;
+      color: #F5F2EB !important;
+    }
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root,
+    html,
+    body {
+      color-scheme: dark only !important;
+      background-color: #050505 !important;
+      color: #F5F2EB !important;
+    }
   }
 
   *,
@@ -45,7 +65,7 @@
 
   h1, h2, h3, h4, h5, h6, .font-serif-luxury {
     font-family: var(--font-display);
-    color-scheme: only dark !important;
+    color-scheme: dark only !important;
     forced-color-adjust: none !important;
     -webkit-forced-color-adjust: none !important;
   }
@@ -57,7 +77,7 @@
   input,
   select,
   textarea {
-    color-scheme: only dark !important;
+    color-scheme: dark only !important;
     forced-color-adjust: none !important;
     -webkit-forced-color-adjust: none !important;
   }
@@ -106,19 +126,15 @@
 }
 
 .text-gold-shimmer {
-  background: linear-gradient(
-    110deg,
-    #F5E6B8 0%,
-    #D4AF37 38%,
-    #FFF6D6 55%,
-    #C8A24A 85%,
-    #F3E2AD 100%
-  ) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  color: transparent !important;
-  color-scheme: only dark !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  color: #F2D785 !important;
+  -webkit-text-fill-color: #F2D785 !important;
+  text-shadow:
+    0 0 22px rgba(212, 175, 55, 0.28),
+    0 1px 0 rgba(255, 246, 214, 0.18) !important;
+  color-scheme: dark only !important;
   forced-color-adjust: none !important;
   -webkit-forced-color-adjust: none !important;
 }
@@ -131,11 +147,12 @@
     #C79F4B 100%
   ) !important;
   color: #0D0B07 !important;
+  -webkit-text-fill-color: #0D0B07 !important;
   border: 1px solid rgba(250, 236, 190, 0.85) !important;
   box-shadow:
     0 6px 22px -6px rgba(212, 175, 55, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
-  color-scheme: only dark !important;
+  color-scheme: dark only !important;
   forced-color-adjust: none !important;
   -webkit-forced-color-adjust: none !important;
 }
@@ -148,6 +165,7 @@
     #D6AE5A 100%
   ) !important;
   color: #0D0B07 !important;
+  -webkit-text-fill-color: #0D0B07 !important;
   box-shadow:
     0 8px 26px -4px rgba(212, 175, 55, 0.58),
     inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
@@ -156,7 +174,7 @@
 /* Perfume Bottle Photo Stage Lock — Luminous Champagne Spotlight, Full Uncropped Bottle & Seamless Edge Blend */
 .vorvan-flacon-stage {
   isolation: isolate;
-  color-scheme: only dark !important;
+  color-scheme: dark only !important;
   forced-color-adjust: none !important;
   -webkit-forced-color-adjust: none !important;
   padding: 0 !important;
@@ -171,7 +189,7 @@
 }
 
 .vorvan-flacon-stage img {
-  color-scheme: only dark !important;
+  color-scheme: dark only !important;
   forced-color-adjust: none !important;
   -webkit-forced-color-adjust: none !important;
   width: 100% !important;
@@ -195,7 +213,7 @@
 }
 
 .vorvan-flacon-vignette {
-  color-scheme: only dark !important;
+  color-scheme: dark only !important;
   forced-color-adjust: none !important;
   -webkit-forced-color-adjust: none !important;
   background: radial-gradient(

@@ -49,7 +49,7 @@ const FlaconArtComponent: React.FC<FlaconArtProps> = ({
     <div
       className={`vorvan-flacon-stage isolate relative w-full h-full flex items-center justify-center overflow-hidden p-0 select-none ${className}`}
       style={{
-        colorScheme: 'only dark',
+        colorScheme: 'dark only',
         padding: 0,
         overflow: 'hidden',
         background:
@@ -81,7 +81,7 @@ const FlaconArtComponent: React.FC<FlaconArtProps> = ({
       <div
         className="vorvan-flacon-vignette pointer-events-none absolute inset-0 z-10"
         style={{
-          colorScheme: 'only dark',
+          colorScheme: 'dark only',
           background:
             'radial-gradient(ellipse 86% 88% at 50% 50%, transparent 55%, rgba(13, 13, 13, 0.68) 84%, #0d0d0d 100%)',
           boxShadow: 'inset 0 0 18px 4px rgba(13, 13, 13, 0.85)',
