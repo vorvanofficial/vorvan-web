@@ -7,6 +7,7 @@ import {
   formatCurrency,
   formatIDRCurrency,
   formatIdrEquivalent,
+  formatRegisteredWhatsAppDisplay,
   hasValidCourierAwb,
   isCodShippingMethod,
   resolveArchiveRefCode,
@@ -268,7 +269,7 @@ export function buildOfficialPdfInvoiceData(
   const buyerEmail = (
     invoice.buyerEmail ||
     rawCustom?.buyerEmail ||
-    'Private VIP Client Vault'
+    ''
   ).trim();
 
   const agreedTime = (
@@ -690,7 +691,22 @@ export function renderOfficialInvoiceCanvas(
   );
   const resiLines = wrapCanvasText(ctx, data.resiDisplay, boxW - 24);
 
-  const leftCardContentHeight = 86 + addressLines.length * 13;
+  const hasBuyerEmail = Boolean(data.buyerEmail && data.buyerEmail.trim());
+  const waDisplay =
+    formatRegisteredWhatsAppDisplay(data.buyerPhone) || data.buyerPhone;
+  const waLabelPrefix =
+    locale === 'ID'
+      ? 'WhatsApp Klien Terdaftar'
+      : locale === 'FR'
+      ? 'WhatsApp Client Enregistré'
+      : locale === 'AR'
+      ? 'واتساب العميل المسجل'
+      : locale === 'ZH'
+      ? '已登记客户 WhatsApp'
+      : 'Registered Client WhatsApp';
+
+  const leftCardContentHeight =
+    (hasBuyerEmail ? 86 : 73) + addressLines.length * 13;
   const rightCardContentHeight =
     82 + courierLines.length * 12.5 + resiLines.length * 13;
   const cardH = Math.max(128, leftCardContentHeight, rightCardContentHeight);
@@ -731,10 +747,12 @@ export function renderOfficialInvoiceCanvas(
   ly += 15;
   ctx.fillStyle = '#3F3B47';
   ctx.font = '9px Arial, sans-serif';
-  ctx.fillText(`WhatsApp : ${data.buyerPhone}`, marginX + 12, ly);
+  ctx.fillText(`${waLabelPrefix}: ${waDisplay}`, marginX + 12, ly);
 
-  ly += 13;
-  ctx.fillText(`Email        : ${data.buyerEmail}`, marginX + 12, ly);
+  if (hasBuyerEmail) {
+    ly += 13;
+    ctx.fillText(`Email : ${data.buyerEmail}`, marginX + 12, ly);
+  }
 
   ly += 16;
   ctx.fillStyle = '#8F6A23';

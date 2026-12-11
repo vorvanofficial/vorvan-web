@@ -10,6 +10,7 @@ import {
   formatCurrency,
   formatIDRCurrency,
   formatIdrEquivalent,
+  formatRegisteredWhatsAppDisplay,
 } from '../utils/businessRules';
 import {
   OfficialPdfInvoiceData,
@@ -213,12 +214,33 @@ export const OfficialPdfInvoiceModal: React.FC<
                 <p className="font-serif-luxury text-base font-bold text-[#141218] pt-1">
                   {data.buyerName}
                 </p>
-                <p className="text-[#3F3B47]">
-                  WhatsApp: <span className="font-mono-tabular font-semibold">{data.buyerPhone}</span>
+                <p
+                  className="text-[#3F3B47]"
+                  data-testid="official-pdf-buyer-whatsapp"
+                >
+                  {locale === 'ID'
+                    ? 'WhatsApp Klien Terdaftar:'
+                    : locale === 'FR'
+                    ? 'WhatsApp Client Enregistré :'
+                    : locale === 'AR'
+                    ? 'واتساب العميل المسجل:'
+                    : locale === 'ZH'
+                    ? '已登记客户 WhatsApp：'
+                    : 'Registered Client WhatsApp:'}{' '}
+                  <span className="font-mono-tabular font-semibold">
+                    {formatRegisteredWhatsAppDisplay(data.buyerPhone) ||
+                      data.buyerPhone}
+                  </span>
                 </p>
-                <p className="text-[#3F3B47] break-all">
-                  Email: <span className="font-mono-tabular">{data.buyerEmail}</span>
-                </p>
+                {Boolean(data.buyerEmail && data.buyerEmail.trim()) && (
+                  <p
+                    className="text-[#3F3B47] break-all"
+                    data-testid="official-pdf-buyer-email"
+                  >
+                    Email:{' '}
+                    <span className="font-mono-tabular">{data.buyerEmail}</span>
+                  </p>
+                )}
                 <div className="pt-1">
                   <p className="font-brand text-[9px] font-bold uppercase tracking-[0.14em] text-[#8F6A23]">
                     {locale === 'ID'

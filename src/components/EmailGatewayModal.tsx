@@ -3,6 +3,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Database,
   ExternalLink,
@@ -36,7 +37,9 @@ import {
 } from '../types/fragrance';
 import {
   autoDetectShippingZoneByCity,
+  autoFormatIndonesianWhatsAppInput,
   buildAdminPackageCopyText,
+  buildBuyerInvoiceWhatsAppMessage,
   buildBuyerInvoiceWhatsAppUrl,
   buildConciergeRecommendationWaText,
   buildDirectBuyerWhatsAppUrl,
@@ -50,7 +53,9 @@ import {
   filterConciergeGuide81,
   filterVorvanCheatSheet,
   formatIDRCurrency,
+  formatRegisteredWhatsAppDisplay,
   getVorvanBaseDomain,
+  getVorvanWhatsAppInvoiceDomain,
   hasValidCourierAwb,
   isCodShippingMethod,
   loadCheatSheetDiscountOverrides,
@@ -66,7 +71,10 @@ import {
   saveCheatSheetDiscountOverrides,
   validateConciergeEmail,
 } from '../utils/businessRules';
-import { sendBuyerInvoiceEmailWebhook } from '../utils/cloudSync';
+import {
+  buildBuyerInvoiceEmailHtmlTemplate,
+  sendBuyerInvoiceEmailWebhook,
+} from '../utils/cloudSync';
 import {
   CONCIERGE_MOMENT_BUTTONS,
   ConciergeGenderFilterKey,
@@ -313,11 +321,30 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
   const initialSku =
     resolveVorvanSkuPricing(0, cheatSheetDiscounts) || VORVAN_81_CATALOG[0];
 
-  // Tab 1: Create Invoice & Resi state
+  // Tab 1: Create Invoice & Resi state (WhatsApp-First)
   const [buyerName, setBuyerName] = useState<string>('');
   const [buyerCity, setBuyerCity] = useState<string>('');
   const [buyerEmail, setBuyerEmail] = useState<string>('');
   const [buyerPhone, setBuyerPhone] = useState<string>('');
+  const [autoOpenWhatsAppOnIssue, setAutoOpenWhatsAppOnIssue] =
+    useState<boolean>(true);
+  const [showOptionalEmailInForm, setShowOptionalEmailInForm] =
+    useState<boolean>(false);
+  const [showBackupEmailInResult, setShowBackupEmailInResult] =
+    useState<boolean>(false);
+  const [backupEmailInput, setBackupEmailInput] = useState<string>('');
+  const [manualBackupEmailStatus, setManualBackupEmailStatus] = useState<
+    'idle' | 'sending' | 'sent' | 'failed'
+  >('idle');
+  const [expandedBackupEmailCards, setExpandedBackupEmailCards] = useState<
+    Record<string, boolean>
+  >({});
+  const [cardBackupEmails, setCardBackupEmails] = useState<
+    Record<string, string>
+  >({});
+  const [cardBackupEmailStatuses, setCardBackupEmailStatuses] = useState<
+    Record<string, 'idle' | 'sending' | 'sent' | 'failed'>
+  >({});
   const [autoEmailStatus, setAutoEmailStatus] = useState<
     'idle' | 'sending' | 'sent' | 'failed'
   >('idle');
@@ -781,10 +808,87 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
     }, 2400);
   };
 
+  const triggerExternalLinkWithoutPopup = (targetUrl: string) => {
+    if (typeof document === 'undefined' || !targetUrl) return;
+    try {
+      const anchor = document.createElement('a');
+      anchor.href = targetUrl;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    } catch {
+      // Safe fallback in non-DOM test environments
+    }
+  };
+
+  const buildOrderBackupEmailHtml = (order: CustomAdminOrder): string => {
+    const qty = Math.max(1, Math.round(order.quantity || 1));
+    const extraDisc = Math.max(0, Math.round(order.extraDiscountIDR || 0));
+    const grandTotalNum = Math.max(
+      0,
+      order.dealPriceIDR * qty - extraDisc + (order.shippingCostIDR || 0)
+    );
+    const qtySuffix = qty > 1 ? ` × ${qty} Flacon` : '';
+    const fullAutoOpenInvoiceUrl = buildSmartShareUrl(
+      order,
+      'invoice',
+      getVorvanBaseDomain()
+    );
+    return buildBuyerInvoiceEmailHtmlTemplate({
+      buyerName: order.buyerName,
+      invNo: order.invoiceId,
+      itemName: `${order.house} — ${order.fragranceName} (${order.volume || '100ml'})${qtySuffix}`,
+      totalPrice: formatIDRCurrency(grandTotalNum),
+      invoiceUrl: fullAutoOpenInvoiceUrl,
+    });
+  };
+
+  const dispatchOrderBackupEmail = async (
+    order: CustomAdminOrder,
+    recipientEmail: string,
+    onStatus: (nextStatus: 'idle' | 'sending' | 'sent' | 'failed') => void
+  ) => {
+    const cleanTarget = recipientEmail.trim();
+    if (!cleanTarget) return;
+    onStatus('sending');
+    const qty = Math.max(1, Math.round(order.quantity || 1));
+    const extraDisc = Math.max(0, Math.round(order.extraDiscountIDR || 0));
+    const grandTotalNum = Math.max(
+      0,
+      order.dealPriceIDR * qty - extraDisc + (order.shippingCostIDR || 0)
+    );
+    const qtySuffix = qty > 1 ? ` × ${qty} Flacon` : '';
+    const fullAutoOpenInvoiceUrl = buildSmartShareUrl(
+      order,
+      'invoice',
+      getVorvanBaseDomain()
+    );
+    try {
+      const ok = await sendBuyerInvoiceEmailWebhook({
+        buyerEmail: cleanTarget,
+        buyerName: order.buyerName,
+        invNo: order.invoiceId,
+        itemName: `${order.house} — ${order.fragranceName} (${order.volume || '100ml'})${qtySuffix}`,
+        totalPrice: formatIDRCurrency(grandTotalNum),
+        invoiceUrl: fullAutoOpenInvoiceUrl,
+        order,
+      });
+      onStatus(ok ? 'sent' : 'failed');
+    } catch {
+      onStatus('failed');
+    }
+  };
+
   const handleCreateOrderSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!buyerName.trim() || !buyerCity.trim()) {
-      setCreateError('Mohon isi Nama Pembeli dan Kota/Alamat Tujuan.');
+    const normalizedWaDigits = normalizeIndonesianPhoneNumber(buyerPhone);
+    if (!buyerName.trim() || normalizedWaDigits.length < 8) {
+      setCreateError(
+        'Mohon isi Nama Pembeli dan Nomor WhatsApp Pembeli yang valid (contoh: 0812...).'
+      );
       return;
     }
     const numericPrice = Number(dealPriceIDR.replace(/\D/g, ''));
@@ -852,7 +956,8 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
     });
 
     const cleanBuyerEmail = buyerEmail.trim();
-    const cleanBuyerPhone = buyerPhone.trim();
+    const cleanBuyerCity =
+      buyerCity.trim() || 'Alamat Pengiriman (Dikonfirmasi via WhatsApp)';
 
     const newOrder: CustomAdminOrder = {
       invoiceId,
@@ -860,9 +965,9 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
       createdAt: `${formattedDate} · ${formattedTime} WIB`,
       createdAtTimestampMs: now.getTime(),
       buyerName: buyerName.trim(),
-      buyerCity: buyerCity.trim(),
+      buyerCity: cleanBuyerCity,
       buyerEmail: cleanBuyerEmail || undefined,
-      buyerPhone: cleanBuyerPhone || undefined,
+      buyerPhone: normalizedWaDigits,
       house: houseName,
       fragranceName: perfumeName,
       concentration: conc,
@@ -894,39 +999,20 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
     setAwbNumber('');
     onCreateCustomOrder(newOrder);
     setCreatedOrderResult(newOrder);
+    setBackupEmailInput(cleanBuyerEmail);
+    setManualBackupEmailStatus('idle');
+    setShowBackupEmailInResult(false);
 
-    // Auto-dispatch email directly to buyer's inbox via official Google Apps Script webhook
-    // Includes the full Auto-Open Invoice URL on the "BUKA DOKUMEN & PEMBAYARAN" button
+    // WhatsApp-First: Auto-open wa.me directly to buyer's chat when checkbox is active
+    if (autoOpenWhatsAppOnIssue) {
+      const buyerWaUrl = buildBuyerInvoiceWhatsAppUrl(newOrder);
+      triggerExternalLinkWithoutPopup(buyerWaUrl);
+    }
+
+    // Optional email webhook if admin explicitly provided buyer email
     if (cleanBuyerEmail) {
-      setAutoEmailStatus('sending');
       setAutoEmailRecipient(cleanBuyerEmail);
-      const grandTotalNum = Math.max(
-        0,
-        numericPrice * numericQty - numericExtraDiscount + numericShipCost
-      );
-      const formattedGrandTotal = formatIDRCurrency(grandTotalNum);
-      const qtySuffix = numericQty > 1 ? ` × ${numericQty} Flacon` : '';
-      const fullAutoOpenInvoiceUrl = buildSmartShareUrl(
-        newOrder,
-        'invoice',
-        getVorvanBaseDomain()
-      );
-
-      sendBuyerInvoiceEmailWebhook({
-        buyerEmail: cleanBuyerEmail,
-        buyerName: buyerName.trim(),
-        invNo: invoiceId,
-        itemName: `${houseName} — ${perfumeName} (${volume.trim() || '100ml'})${qtySuffix}`,
-        totalPrice: formattedGrandTotal,
-        invoiceUrl: fullAutoOpenInvoiceUrl,
-        order: newOrder,
-      })
-        .then((ok) => {
-          setAutoEmailStatus(ok ? 'sent' : 'failed');
-        })
-        .catch(() => {
-          setAutoEmailStatus('failed');
-        });
+      void dispatchOrderBackupEmail(newOrder, cleanBuyerEmail, setAutoEmailStatus);
     } else {
       setAutoEmailStatus('idle');
       setAutoEmailRecipient('');
@@ -1139,10 +1225,14 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs text-zinc-400 mb-1">
+                      <label
+                        htmlFor="admin-buyer-name"
+                        className="block text-xs text-[#E5C87E] font-medium mb-1"
+                      >
                         Nama Pembeli *
                       </label>
                       <input
+                        id="admin-buyer-name"
                         type="text"
                         value={buyerName}
                         onChange={(e) => setBuyerName(e.target.value)}
@@ -1151,67 +1241,111 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-zinc-400 mb-1">
-                        Kota / Alamat Lengkap * (Auto-Deteksi Zona Ongkir)
-                      </label>
-                      <input
-                        id="admin-buyer-city"
-                        type="text"
-                        value={buyerCity}
-                        onChange={(e) => handleBuyerCityChange(e.target.value)}
-                        placeholder="Contoh: Kebayoran Baru, Jakarta Selatan"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#14131A] border border-zinc-700 focus:border-[#E5C87E] text-sm text-white outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* 2 INPUT BARU: EMAIL PEMBELI (AUTO-KIRIM) & NO WA PEMBELI (1-KLIK WA) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="admin-buyer-email"
-                        className="block text-xs text-[#E5C87E] font-medium mb-1"
-                      >
-                        Email Pembeli (Otomatis Kirim Invoice)
-                      </label>
-                      <div className="relative">
-                        <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          id="admin-buyer-email"
-                          type="email"
-                          value={buyerEmail}
-                          onChange={(e) => setBuyerEmail(e.target.value)}
-                          placeholder="klien@gmail.com"
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#14131A] border border-[#D4AF37]/45 focus:border-[#E5C87E] text-sm text-white outline-none"
-                        />
-                      </div>
-                      <span className="text-[10px] text-zinc-400 mt-1 block">
-                        ⚡ Otomatis tembak email invoice ke pembeli via Google Apps Script saat diterbitkan.
-                      </span>
-                    </div>
-
-                    <div>
                       <label
                         htmlFor="admin-buyer-phone"
                         className="block text-xs text-[#E5C87E] font-medium mb-1"
                       >
-                        No. WhatsApp Pembeli (Opsional - 1 Klik WA)
+                        No. WhatsApp Pembeli * (Jalur Utama)
                       </label>
                       <div className="relative">
-                        <MessageSquare className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <MessageSquare className="w-4 h-4 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           id="admin-buyer-phone"
+                          data-testid="admin-buyer-phone"
                           type="tel"
                           value={buyerPhone}
-                          onChange={(e) => setBuyerPhone(e.target.value)}
-                          placeholder="0812..."
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#14131A] border border-zinc-700 focus:border-[#E5C87E] text-sm font-mono-tabular text-white outline-none"
+                          onChange={(e) =>
+                            setBuyerPhone(
+                              autoFormatIndonesianWhatsAppInput(e.target.value)
+                            )
+                          }
+                          placeholder="0812... atau +62812..."
+                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#14131A] border border-[#D4AF37]/50 focus:border-[#E5C87E] text-sm font-mono-tabular text-white outline-none"
                         />
                       </div>
-                      <span className="text-[10px] text-zinc-400 mt-1 block">
-                        💬 Aktifkan tombol kirim 1-klik WhatsApp langsung ke chat pembeli tanpa salin manual.
+                      <span
+                        className="text-[10px] text-emerald-400/90 mt-1 block font-mono-tabular"
+                        data-testid="admin-buyer-phone-preview"
+                      >
+                        {normalizeIndonesianPhoneNumber(buyerPhone).length >= 8
+                          ? `✓ Format wa.me siap: wa.me/${normalizeIndonesianPhoneNumber(
+                              buyerPhone
+                            )}`
+                          : '💬 Otomatis ubah awalan 08... atau +62... menjadi 628... untuk link wa.me.'}
                       </span>
                     </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="admin-buyer-city"
+                      className="block text-xs text-zinc-400 mb-1"
+                    >
+                      Kota / Alamat Lengkap (Opsional · Auto-Deteksi Zona Ongkir)
+                    </label>
+                    <input
+                      id="admin-buyer-city"
+                      type="text"
+                      value={buyerCity}
+                      onChange={(e) => handleBuyerCityChange(e.target.value)}
+                      placeholder="Contoh: Kebayoran Baru, Jakarta Selatan (boleh kosong jika dikonfirmasi di WA)"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#14131A] border border-zinc-700 focus:border-[#E5C87E] text-sm text-white outline-none"
+                    />
+                  </div>
+
+                  {/* OPSI CADANGAN EMAIL (COLLAPSIBLE & OPSIONAL) */}
+                  <div
+                    className="rounded-xl bg-[#121119] border border-zinc-800 overflow-hidden"
+                    data-testid="admin-form-optional-email-panel"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowOptionalEmailInForm((prev) => !prev)
+                      }
+                      data-testid="admin-form-optional-email-toggle"
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs text-zinc-300 hover:text-[#F5E6B8] cursor-pointer transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium">
+                        <Mail className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>
+                          Opsi Cadangan: Kirim via Email jika diminta klien
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-400">
+                          Opsional
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-zinc-400 transition-transform ${
+                          showOptionalEmailInForm ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {showOptionalEmailInForm && (
+                      <div className="px-3.5 pb-3.5 pt-1 border-t border-zinc-800/80 space-y-1.5">
+                        <label
+                          htmlFor="admin-buyer-email"
+                          className="block text-[11px] text-[#E5C87E] font-medium"
+                        >
+                          Email Pembeli (Kosongkan jika pengiriman cukup lewat WhatsApp)
+                        </label>
+                        <div className="relative">
+                          <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="admin-buyer-email"
+                            data-testid="admin-buyer-email"
+                            type="email"
+                            value={buyerEmail}
+                            onChange={(e) => setBuyerEmail(e.target.value)}
+                            placeholder="klien@gmail.com (opsional)"
+                            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-[#0B0A0E] border border-[#D4AF37]/35 focus:border-[#E5C87E] text-sm text-white outline-none"
+                          />
+                        </div>
+                        <span className="text-[10px] text-zinc-400 block">
+                          ⚡ Jika diisi, sistem juga mengirim cadangan invoice HTML Hitam-Emas ke email ini saat diterbitkan.
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
@@ -1907,12 +2041,31 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                     </p>
                   )}
 
+                  <label
+                    htmlFor="admin-auto-open-wa-checkbox"
+                    className="flex items-center gap-2.5 p-3 rounded-xl bg-[#14121B] border border-[#D4AF37]/40 cursor-pointer select-none"
+                  >
+                    <input
+                      id="admin-auto-open-wa-checkbox"
+                      data-testid="admin-auto-open-wa-checkbox"
+                      type="checkbox"
+                      checked={autoOpenWhatsAppOnIssue}
+                      onChange={(e) =>
+                        setAutoOpenWhatsAppOnIssue(e.target.checked)
+                      }
+                      className="w-4 h-4 accent-[#D4AF37] rounded cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs font-medium text-[#F5E6B8]">
+                      Langsung buka WhatsApp otomatis setelah terbit
+                    </span>
+                  </label>
+
                   <button
                     type="submit"
                     className="w-full py-3.5 px-5 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-xs font-bold uppercase tracking-[0.18em] cursor-pointer"
                     data-testid="admin-generate-invoice-btn"
                   >
-                    Terbitkan Kode Invoice (`INV-VRV-XXXX`) &amp; Smart Link
+                    Terbitkan Invoice (`INV-VRV-XXXX`)
                   </button>
                 </form>
 
@@ -1922,7 +2075,7 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                     <div className="space-y-4">
                       <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase tracking-wider">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>Tagihan &amp; Resi Berhasil Diterbitkan!</span>
+                        <span>Invoice Berhasil Diterbitkan!</span>
                       </div>
 
                       <div className="p-4 rounded-xl bg-[#14131A] border border-[#D4AF37]/40 space-y-2 text-xs">
@@ -1951,19 +2104,24 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                             {createdOrderResult.buyerName}
                           </span>
                         </div>
-                        {createdOrderResult.buyerEmail && (
+                        {createdOrderResult.buyerPhone && (
                           <div className="flex items-center justify-between">
-                            <span className="text-zinc-400">Email Pembeli:</span>
-                            <span className="font-mono-tabular text-emerald-400 font-medium">
-                              {createdOrderResult.buyerEmail}
+                            <span className="text-zinc-400">WhatsApp Klien Terdaftar:</span>
+                            <span
+                              className="font-mono-tabular text-emerald-400 font-semibold"
+                              data-testid="admin-result-buyer-whatsapp"
+                            >
+                              {formatRegisteredWhatsAppDisplay(
+                                createdOrderResult.buyerPhone
+                              )}
                             </span>
                           </div>
                         )}
-                        {createdOrderResult.buyerPhone && (
+                        {createdOrderResult.buyerEmail && (
                           <div className="flex items-center justify-between">
-                            <span className="text-zinc-400">WhatsApp Pembeli:</span>
-                            <span className="font-mono-tabular text-emerald-400 font-medium">
-                              {createdOrderResult.buyerPhone}
+                            <span className="text-zinc-400">Email Pembeli:</span>
+                            <span className="font-mono-tabular text-zinc-200 font-medium">
+                              {createdOrderResult.buyerEmail}
                             </span>
                           </div>
                         )}
@@ -2100,29 +2258,78 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                       )}
 
                       <div className="space-y-2.5 pt-2">
-                        {/* TOMBOL 1-KLIK WHATSAPP KE PEMBELI */}
+                        {/* TOMBOL UTAMA: 1-KLIK KIRIM INVOICE KE WA PEMBELI SEKARANG */}
                         <a
-                          href={buildBuyerInvoiceWhatsAppUrl(
-                            createdOrderResult,
-                            getVorvanBaseDomain()
-                          )}
+                          href={buildBuyerInvoiceWhatsAppUrl(createdOrderResult)}
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid="admin-1click-wa-btn"
-                          className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-brand text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50 transition-all border border-emerald-400/40"
+                          className="w-full py-3.5 px-4 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_24px_rgba(212,175,55,0.35)] transition-all"
                         >
                           <MessageSquare className="w-4 h-4 shrink-0" />
                           <span className="truncate">
-                            {createdOrderResult.buyerPhone
-                              ? `Kirim via WhatsApp (1-Klik ke ${normalizeIndonesianPhoneNumber(
-                                  createdOrderResult.buyerPhone
-                                )})`
-                              : 'Kirim via WhatsApp (1-Klik ke Pembeli)'}
+                            [ 💬 KIRIM INVOICE KE WA PEMBELI SEKARANG ↗ ]
                           </span>
                         </a>
 
-                        <p className="font-brand text-[10px] uppercase tracking-[0.18em] text-[#E5C87E]">
-                          SMART SHAREABLE URL (BISA DIBUKA DI HP PEMBELI MANAPUN):
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(
+                                buildBuyerInvoiceWhatsAppMessage(
+                                  createdOrderResult
+                                ),
+                                'wa-msg-text'
+                              )
+                            }
+                            data-testid="admin-copy-wa-message-btn"
+                            className="py-2.5 px-3 rounded-xl bg-[#15141D] hover:bg-[#1E1C29] border border-[#D4AF37]/45 text-[#F5E6B8] font-brand text-[10px] font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            {copiedKey === 'wa-msg-text' ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>Teks WA Tersalin!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-[#E5C87E]" />
+                                <span>Salin Teks Pesan WA</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(
+                                `${getVorvanWhatsAppInvoiceDomain()}/?inv=${encodeURIComponent(
+                                  createdOrderResult.invoiceId
+                                    .trim()
+                                    .toUpperCase()
+                                )}`,
+                                'wa-direct-inv-link'
+                              )
+                            }
+                            data-testid="admin-copy-wa-direct-link-btn"
+                            className="py-2.5 px-3 rounded-xl bg-[#15141D] hover:bg-[#1E1C29] border border-[#D4AF37]/45 text-[#F5E6B8] font-brand text-[10px] font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            {copiedKey === 'wa-direct-inv-link' ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>Link ?inv Tersalin!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Link2 className="w-3.5 h-3.5 text-[#E5C87E]" />
+                                <span>Salin Link ?inv=...</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <p className="font-brand text-[10px] uppercase tracking-[0.18em] text-[#E5C87E] pt-1">
+                          SMART SHAREABLE URL &amp; PREVIEW DOKUMEN:
                         </p>
 
                         <button
@@ -2137,16 +2344,16 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                               'smart-inv'
                             )
                           }
-                          className="w-full py-3 px-4 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#15141D] hover:bg-[#1E1C29] border border-[#D4AF37]/45 text-[#F5E6B8] font-brand text-[11px] font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                         >
                           {copiedKey === 'smart-inv' ? (
                             <>
-                              <Check className="w-4 h-4" />
+                              <Check className="w-4 h-4 text-emerald-400" />
                               <span>Link Tagihan Pembeli Tersalin!</span>
                             </>
                           ) : (
                             <>
-                              <Link2 className="w-4 h-4" />
+                              <Link2 className="w-4 h-4 text-[#E5C87E]" />
                               <span>Salin Link Tagihan Khusus Pembeli</span>
                             </>
                           )}
@@ -2164,7 +2371,7 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                               'smart-trk'
                             )
                           }
-                          className="w-full py-3 px-4 rounded-xl bg-[#15141D] hover:bg-[#1E1C29] border border-[#D4AF37]/45 text-[#F5E6B8] font-brand text-[11px] font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#15141D] hover:bg-[#1E1C29] border border-[#D4AF37]/45 text-[#F5E6B8] font-brand text-[11px] font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                         >
                           {copiedKey === 'smart-trk' ? (
                             <>
@@ -2179,7 +2386,7 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                           )}
                         </button>
 
-                        <div className="grid grid-cols-2 gap-2 pt-2">
+                        <div className="grid grid-cols-2 gap-2 pt-1">
                           <button
                             type="button"
                             onClick={() => {
@@ -2189,6 +2396,7 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                               );
                               onClose();
                             }}
+                            data-testid="admin-preview-created-invoice-btn"
                             className="py-2.5 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-200 cursor-pointer"
                           >
                             Lihat Tampilan Invoice
@@ -2206,6 +2414,115 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                           >
                             Lihat Tampilan Resi
                           </button>
+                        </div>
+
+                        {/* OPSI CADANGAN SEKUNDER (COLLAPSIBLE): KIRIM VIA EMAIL JIKA DIMINTA KLIEN */}
+                        <div
+                          className="mt-2 rounded-xl bg-[#121119] border border-zinc-800 overflow-hidden"
+                          data-testid="admin-secondary-email-panel"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowBackupEmailInResult((prev) => !prev)
+                            }
+                            data-testid="admin-secondary-email-toggle"
+                            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-[11px] text-zinc-300 hover:text-[#F5E6B8] cursor-pointer transition-colors"
+                          >
+                            <span className="inline-flex items-center gap-2 font-medium">
+                              <Mail className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                              <span>
+                                Opsi Cadangan: Kirim via Email jika diminta klien
+                              </span>
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform ${
+                                showBackupEmailInResult ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {showBackupEmailInResult && (
+                            <div className="p-3.5 border-t border-zinc-800/80 space-y-2.5 text-xs">
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="email"
+                                  value={
+                                    backupEmailInput ||
+                                    createdOrderResult.buyerEmail ||
+                                    ''
+                                  }
+                                  onChange={(e) =>
+                                    setBackupEmailInput(e.target.value)
+                                  }
+                                  placeholder="klien@gmail.com"
+                                  data-testid="admin-secondary-email-input"
+                                  className="flex-1 px-3 py-2 rounded-lg bg-[#0B0A0E] border border-zinc-700 focus:border-[#E5C87E] text-xs text-white outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={
+                                    !(
+                                      backupEmailInput ||
+                                      createdOrderResult.buyerEmail ||
+                                      ''
+                                    ).trim() ||
+                                    manualBackupEmailStatus === 'sending'
+                                  }
+                                  onClick={() =>
+                                    void dispatchOrderBackupEmail(
+                                      createdOrderResult,
+                                      backupEmailInput ||
+                                        createdOrderResult.buyerEmail ||
+                                        '',
+                                      setManualBackupEmailStatus
+                                    )
+                                  }
+                                  data-testid="admin-secondary-email-send-btn"
+                                  className="px-3 py-2 rounded-lg bg-[#1A1826] hover:bg-[#252236] border border-[#D4AF37]/50 text-[#F5E6B8] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>
+                                    {manualBackupEmailStatus === 'sending'
+                                      ? 'Mengirim...'
+                                      : manualBackupEmailStatus === 'sent'
+                                      ? 'Terkirim ✓'
+                                      : 'Kirim Email'}
+                                  </span>
+                                </button>
+                              </div>
+                              {manualBackupEmailStatus === 'failed' && (
+                                <p className="text-[11px] text-rose-400">
+                                  ⚠️ Gagal mengirim via webhook, silakan salin template HTML di bawah.
+                                </p>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyText(
+                                    buildOrderBackupEmailHtml(
+                                      createdOrderResult
+                                    ),
+                                    'backup-html-result'
+                                  )
+                                }
+                                data-testid="admin-secondary-copy-html-btn"
+                                className="w-full py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                {copiedKey === 'backup-html-result' ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                    <span>Template HTML Hitam-Emas Tersalin!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5 text-[#E5C87E]" />
+                                    <span>Salin Template Email Hitam-Emas (HTML)</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2934,24 +3251,30 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                               </div>
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
-                                <span className="text-zinc-400">Nomor WhatsApp / HP:</span>
+                                <span className="text-zinc-400">WhatsApp Klien Terdaftar:</span>
                                 <span
                                   className="sm:col-span-2 font-mono-tabular font-semibold text-emerald-400 break-all"
                                   data-testid={`admin-order-buyer-phone-${ord.invoiceId}`}
                                 >
-                                  {effectiveOrder.buyerPhone || 'Belum diisi'}
+                                  {effectiveOrder.buyerPhone
+                                    ? formatRegisteredWhatsAppDisplay(
+                                        effectiveOrder.buyerPhone
+                                      )
+                                    : 'Belum diisi'}
                                 </span>
                               </div>
 
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
-                                <span className="text-zinc-400">Alamat Email Pembeli:</span>
-                                <span
-                                  className="sm:col-span-2 font-mono-tabular text-[#F5E6B8] break-all"
-                                  data-testid={`admin-order-buyer-email-${ord.invoiceId}`}
-                                >
-                                  {effectiveOrder.buyerEmail || 'Belum diisi'}
-                                </span>
-                              </div>
+                              {effectiveOrder.buyerEmail?.trim() && (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
+                                  <span className="text-zinc-400">Alamat Email Pembeli:</span>
+                                  <span
+                                    className="sm:col-span-2 font-mono-tabular text-[#F5E6B8] break-all"
+                                    data-testid={`admin-order-buyer-email-${ord.invoiceId}`}
+                                  >
+                                    {effectiveOrder.buyerEmail}
+                                  </span>
+                                </div>
+                              )}
 
                               <div className="space-y-1 pt-1">
                                 <span className="text-zinc-400 block">
@@ -3149,109 +3472,241 @@ export const AdminEmailRegistryModal: React.FC<AdminEmailRegistryModalProps> = (
                             </div>
                           </div>
 
-                          {/* CARD FOOTER: TOMBOL SALIN DATA PAKET, CHAT WA PEMBELI, EDIT RESI & SMART LINK */}
-                          <div className="pt-3 border-t border-zinc-800/90 flex flex-wrap items-center gap-2 text-xs">
-                            {/* 1. TOMBOL SALIN DATA PAKET (CETAK RESI / INPUT KURIR) */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyText(
-                                  buildAdminPackageCopyText(effectiveOrder),
-                                  packageCopyKey
-                                )
-                              }
-                              data-testid={`admin-copy-package-btn-${ord.invoiceId}`}
-                              className="px-3.5 py-2 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
-                            >
-                              {copiedKey === packageCopyKey ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 shrink-0" />
-                                  <span>✅ Data Paket Tersalin!</span>
-                                </>
-                              ) : (
-                                <span>📋 Salin Data Paket</span>
-                              )}
-                            </button>
-
-                            {/* 2. TOMBOL CHAT WA PEMBELI */}
-                            <a
-                              href={buildDirectBuyerWhatsAppUrl(effectiveOrder)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              data-testid={`admin-wa-buyer-btn-${ord.invoiceId}`}
-                              className="px-3.5 py-2 rounded-xl bg-emerald-950/90 hover:bg-emerald-900/90 text-emerald-300 border border-emerald-500/60 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                            >
-                              <span>💬 WA Pembeli</span>
-                            </a>
-
-                            {/* 3. TOMBOL INPUT / EDIT RESI & KURIR */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingResiOrder(effectiveOrder);
-                                setEditCourierMethod(
-                                  isCod
-                                    ? 'COD / Tatap Muka'
-                                    : effectiveOrder.shippingMethod
-                                );
-                                setEditAwbInput(
-                                  isCod ? '' : effectiveOrder.awbNumber || ''
-                                );
-                                setEditStageOverride(
-                                  effectiveOrder.shippingStageOverride || 'AUTO'
-                                );
-                              }}
-                              data-testid={`admin-edit-resi-btn-${ord.invoiceId}`}
-                              className="px-3 py-2 rounded-xl bg-[#161522] hover:bg-[#201E30] text-[#F5E6B8] border border-[#D4AF37]/50 font-semibold cursor-pointer transition-colors"
-                            >
-                              ✏️ Input / Edit Resi &amp; Kurir
-                            </button>
-
-                            {/* 4. COPY SMART LINK INVOICE */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyText(
-                                  buildSmartShareUrl(effectiveOrder, 'invoice'),
-                                  `inv-${ord.invoiceId}`
-                                )
-                              }
-                              className="px-3 py-2 rounded-xl bg-[#D4AF37]/15 text-[#F5E6B8] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 cursor-pointer transition-colors"
-                            >
-                              {copiedKey === `inv-${ord.invoiceId}`
-                                ? '✓ Link Invoice Tersalin!'
-                                : '🔗 Copy Link Invoice'}
-                            </button>
-
-                            {/* 5. COPY SMART LINK RESI */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyText(
-                                  buildSmartShareUrl(effectiveOrder, 'track'),
-                                  `trk-${ord.invoiceId}`
-                                )
-                              }
-                              className="px-3 py-2 rounded-xl bg-zinc-900 text-zinc-200 border border-zinc-700 hover:bg-zinc-800 cursor-pointer transition-colors"
-                            >
-                              {copiedKey === `trk-${ord.invoiceId}`
-                                ? '✓ Link Resi Tersalin!'
-                                : '📦 Copy Link Resi'}
-                            </button>
-
-                            {/* 6. UNDUH DOKUMEN INVOICE RESMI (PDF) */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleAdminDownloadOfficialPdf(
+                          {/* CARD FOOTER: TOMBOL UTAMA KIRIM INVOICE KE WA, SALIN DATA PAKET, CHAT WA, EDIT RESI, SMART LINK & BACKUP EMAIL */}
+                          <div className="pt-3 border-t border-zinc-800/90 space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {/* 1. TOMBOL UTAMA: KIRIM INVOICE KE WA PEMBELI SEKARANG */}
+                              <a
+                                href={buildBuyerInvoiceWhatsAppUrl(
                                   effectiveOrder
-                                )
-                              }
-                              data-testid={`admin-download-pdf-btn-${ord.invoiceId}`}
-                              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1A160B] via-[#28200F] to-[#1A160B] hover:from-[#D4AF37] hover:to-[#F5E6B8] border border-[#D4AF37]/80 text-[#F5E6B8] hover:text-zinc-950 font-brand text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
-                            >
-                              <span>📥 UNDUH DOKUMEN INVOICE RESMI (PDF)</span>
-                            </button>
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`admin-order-send-wa-invoice-btn-${ord.invoiceId}`}
+                                className="px-4 py-2 rounded-xl btn-luxury-gold text-zinc-950 font-brand text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-md"
+                              >
+                                <span>
+                                  [ 💬 KIRIM INVOICE KE WA PEMBELI SEKARANG ↗ ]
+                                </span>
+                              </a>
+
+                              {/* 2. TOMBOL SALIN DATA PAKET (CETAK RESI / INPUT KURIR) */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyText(
+                                    buildAdminPackageCopyText(effectiveOrder),
+                                    packageCopyKey
+                                  )
+                                }
+                                data-testid={`admin-copy-package-btn-${ord.invoiceId}`}
+                                className="px-3.5 py-2 rounded-xl bg-[#1A1826] hover:bg-[#232033] text-[#F5E6B8] border border-[#D4AF37]/50 font-brand text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {copiedKey === packageCopyKey ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                                    <span>✅ Data Paket Tersalin!</span>
+                                  </>
+                                ) : (
+                                  <span>📋 Salin Data Paket</span>
+                                )}
+                              </button>
+
+                              {/* 3. TOMBOL CHAT WA PEMBELI */}
+                              <a
+                                href={buildDirectBuyerWhatsAppUrl(effectiveOrder)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`admin-wa-buyer-btn-${ord.invoiceId}`}
+                                className="px-3.5 py-2 rounded-xl bg-emerald-950/90 hover:bg-emerald-900/90 text-emerald-300 border border-emerald-500/60 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <span>💬 Chat WA</span>
+                              </a>
+
+                              {/* 4. TOMBOL INPUT / EDIT RESI & KURIR */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingResiOrder(effectiveOrder);
+                                  setEditCourierMethod(
+                                    isCod
+                                      ? 'COD / Tatap Muka'
+                                      : effectiveOrder.shippingMethod
+                                  );
+                                  setEditAwbInput(
+                                    isCod ? '' : effectiveOrder.awbNumber || ''
+                                  );
+                                  setEditStageOverride(
+                                    effectiveOrder.shippingStageOverride || 'AUTO'
+                                  );
+                                }}
+                                data-testid={`admin-edit-resi-btn-${ord.invoiceId}`}
+                                className="px-3 py-2 rounded-xl bg-[#161522] hover:bg-[#201E30] text-[#F5E6B8] border border-[#D4AF37]/50 font-semibold cursor-pointer transition-colors"
+                              >
+                                ✏️ Input / Edit Resi &amp; Kurir
+                              </button>
+
+                              {/* 5. COPY SMART LINK INVOICE */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyText(
+                                    buildSmartShareUrl(effectiveOrder, 'invoice'),
+                                    `inv-${ord.invoiceId}`
+                                  )
+                                }
+                                className="px-3 py-2 rounded-xl bg-[#D4AF37]/15 text-[#F5E6B8] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 cursor-pointer transition-colors"
+                              >
+                                {copiedKey === `inv-${ord.invoiceId}`
+                                  ? '✓ Link Invoice Tersalin!'
+                                  : '🔗 Copy Link Invoice'}
+                              </button>
+
+                              {/* 6. COPY SMART LINK RESI */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyText(
+                                    buildSmartShareUrl(effectiveOrder, 'track'),
+                                    `trk-${ord.invoiceId}`
+                                  )
+                                }
+                                className="px-3 py-2 rounded-xl bg-zinc-900 text-zinc-200 border border-zinc-700 hover:bg-zinc-800 cursor-pointer transition-colors"
+                              >
+                                {copiedKey === `trk-${ord.invoiceId}`
+                                  ? '✓ Link Resi Tersalin!'
+                                  : '📦 Copy Link Resi'}
+                              </button>
+
+                              {/* 7. UNDUH DOKUMEN INVOICE RESMI (PDF) */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleAdminDownloadOfficialPdf(
+                                    effectiveOrder
+                                  )
+                                }
+                                data-testid={`admin-download-pdf-btn-${ord.invoiceId}`}
+                                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1A160B] via-[#28200F] to-[#1A160B] hover:from-[#D4AF37] hover:to-[#F5E6B8] border border-[#D4AF37]/80 text-[#F5E6B8] hover:text-zinc-950 font-brand text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                              >
+                                <span>📥 UNDUH DOKUMEN INVOICE RESMI (PDF)</span>
+                              </button>
+                            </div>
+
+                            {/* OPSI CADANGAN SEKUNDER (COLLAPSIBLE): KIRIM VIA EMAIL */}
+                            <div className="rounded-xl bg-[#0B0A0E] border border-zinc-800/90 overflow-hidden">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedBackupEmailCards((prev) => ({
+                                    ...prev,
+                                    [ord.invoiceId]: !prev[ord.invoiceId],
+                                  }))
+                                }
+                                data-testid={`admin-order-backup-email-toggle-${ord.invoiceId}`}
+                                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] text-zinc-400 hover:text-[#F5E6B8] cursor-pointer transition-colors"
+                              >
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Mail className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                  <span>
+                                    Opsi Cadangan: Kirim via Email jika diminta klien
+                                  </span>
+                                </span>
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform ${
+                                    expandedBackupEmailCards[ord.invoiceId]
+                                      ? 'rotate-180'
+                                      : ''
+                                  }`}
+                                />
+                              </button>
+
+                              {expandedBackupEmailCards[ord.invoiceId] && (
+                                <div className="p-3 border-t border-zinc-800/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                  <input
+                                    type="email"
+                                    value={
+                                      cardBackupEmails[ord.invoiceId] ??
+                                      effectiveOrder.buyerEmail ??
+                                      ''
+                                    }
+                                    onChange={(e) =>
+                                      setCardBackupEmails((prev) => ({
+                                        ...prev,
+                                        [ord.invoiceId]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="klien@gmail.com"
+                                    className="flex-1 px-3 py-1.5 rounded-lg bg-[#14131A] border border-zinc-700 focus:border-[#E5C87E] text-xs text-white outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      !(
+                                        cardBackupEmails[ord.invoiceId] ??
+                                        effectiveOrder.buyerEmail ??
+                                        ''
+                                      ).trim() ||
+                                      cardBackupEmailStatuses[ord.invoiceId] ===
+                                        'sending'
+                                    }
+                                    onClick={() =>
+                                      void dispatchOrderBackupEmail(
+                                        effectiveOrder,
+                                        cardBackupEmails[ord.invoiceId] ??
+                                          effectiveOrder.buyerEmail ??
+                                          '',
+                                        (st) =>
+                                          setCardBackupEmailStatuses(
+                                            (prev) => ({
+                                              ...prev,
+                                              [ord.invoiceId]: st,
+                                            })
+                                          )
+                                      )
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-[#1A1826] hover:bg-[#252236] border border-[#D4AF37]/50 text-[#F5E6B8] font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Send className="w-3 h-3" />
+                                    <span>
+                                      {cardBackupEmailStatuses[
+                                        ord.invoiceId
+                                      ] === 'sending'
+                                        ? 'Mengirim...'
+                                        : cardBackupEmailStatuses[
+                                            ord.invoiceId
+                                          ] === 'sent'
+                                        ? 'Terkirim ✓'
+                                        : 'Kirim Email'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCopyText(
+                                        buildOrderBackupEmailHtml(
+                                          effectiveOrder
+                                        ),
+                                        `html-${ord.invoiceId}`
+                                      )
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                  >
+                                    {copiedKey === `html-${ord.invoiceId}` ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-emerald-400" />
+                                        <span>HTML Tersalin!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3 h-3 text-[#E5C87E]" />
+                                        <span>Salin HTML Hitam-Emas</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );

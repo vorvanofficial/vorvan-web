@@ -2498,17 +2498,89 @@ export function normalizeIndonesianPhoneNumber(phone: string): string {
 }
 
 /**
- * Generates an official luxury 1-Click WhatsApp link targeting the buyer's phone number directly
- * with a pre-filled luxury invoice greeting, item details, grand total, official invoice link,
- * and live tracking link using automatic domain detection.
+ * Real-time input formatter for Admin Tab 1 WhatsApp input:
+ * Automatically turns leading `08...`, `+62...`, or `8...` into `628...`
+ * while keeping partial prefixes (`0`, `+`, `+6`) and backspacing smooth.
  */
-export function buildBuyerInvoiceWhatsAppUrl(
+export function autoFormatIndonesianWhatsAppInput(raw: string): string {
+  const cleaned = (raw || '').replace(/[^\d+]/g, '');
+  if (!cleaned) return '';
+  const hasLeadingPlus = cleaned.startsWith('+');
+  const digits = cleaned.replace(/\D/g, '');
+
+  if (hasLeadingPlus) {
+    if (!digits) return '+';
+    if (digits === '6') return '+6';
+    if (digits.startsWith('620')) return `62${digits.slice(3)}`;
+    if (digits.startsWith('62')) return digits;
+    if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+    return digits;
+  }
+
+  if (digits === '0') return '0';
+  if (digits.startsWith('0')) {
+    return `62${digits.slice(1)}`;
+  }
+  if (digits.startsWith('620')) {
+    return `62${digits.slice(3)}`;
+  }
+  if (digits.startsWith('62')) {
+    return digits;
+  }
+  if (digits.startsWith('8') && digits.length >= 2) {
+    return `62${digits}`;
+  }
+  return digits;
+}
+
+/**
+ * Formats a stored client phone number into "+62..." display format for Invoice & PDF.
+ * Returns empty string if input has no digits (e.g., fallback text label).
+ */
+export function formatRegisteredWhatsAppDisplay(phone?: string): string {
+  const raw = (phone || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  if (!digits || digits.length < 6) return '';
+  const normalized = normalizeIndonesianPhoneNumber(digits);
+  return normalized ? `+${normalized}` : '';
+}
+
+/**
+ * Resolves the canonical public domain used inside WhatsApp invoice messages (`https://www.vorvanofficial.com/?inv=...`).
+ * Defaults to `https://www.vorvanofficial.com` on preview/localhost/official hosts, and respects custom production origins.
+ */
+export function getVorvanWhatsAppInvoiceDomain(): string {
+  if (typeof window === 'undefined') {
+    return 'https://www.vorvanofficial.com';
+  }
+  const hostname = (window.location.hostname || '').toLowerCase();
+  if (
+    !hostname ||
+    hostname.includes('aistudio') ||
+    hostname.includes('googleusercontent') ||
+    hostname === 'localhost' ||
+    hostname.includes('vercel.app') ||
+    hostname === 'vorvanofficial.com' ||
+    hostname === 'www.vorvanofficial.com'
+  ) {
+    return 'https://www.vorvanofficial.com';
+  }
+  return window.location.origin;
+}
+
+/**
+ * Builds the official luxury WhatsApp invoice message text with exact formatting requested by VORVAN Concierge.
+ */
+export function buildBuyerInvoiceWhatsAppMessage(
   order: CustomAdminOrder,
   originOverride?: string
 ): string {
-  const baseDomain = originOverride || getVorvanBaseDomain();
-  const invoiceUrl = buildSmartShareUrl(order, 'invoice', baseDomain);
-  const trackUrl = buildSmartShareUrl(order, 'track', baseDomain);
+  const baseDomain = (originOverride || getVorvanWhatsAppInvoiceDomain()).replace(
+    /\/+$/,
+    ''
+  );
+  const cleanInvId = (order.invoiceId || '').trim().toUpperCase();
+  const invoiceUrl = `${baseDomain}/?inv=${encodeURIComponent(cleanInvId)}`;
   const qty = Math.max(1, Math.round(order.quantity || 1));
   const extraDisc = Math.max(0, Math.round(order.extraDiscountIDR || 0));
   const grandTotal = Math.max(
@@ -2517,41 +2589,46 @@ export function buildBuyerInvoiceWhatsAppUrl(
   );
   const formattedTotal = formatIDRCurrency(grandTotal);
 
-  const normalizedPhone = normalizeIndonesianPhoneNumber(order.buyerPhone || '');
-
   const isCod =
     typeof order.isCOD === 'boolean'
       ? order.isCOD
       : isCodShippingMethod(order.shippingMethod, order.awbNumber);
   const hasAwb = hasValidCourierAwb(order);
-  const shippingSummaryLine = isCod
-    ? `• Metode Serah Terima: 🤝 COD / Serah Terima Tatap Muka Langsung (Tanpa Resi Ekspedisi)`
+  const shippingSummary = isCod
+    ? 'VIP COD (Serah Terima Tatap Muka)'
     : hasAwb
-    ? `• Ekspedisi: ${order.shippingMethod} (AWB: ${order.awbNumber})`
-    : `• Ekspedisi: ${order.shippingMethod} (Resi menyusul setelah pembayaran lunas & barang dikirim)`;
+    ? `Ekspedisi ${order.shippingMethod} (Resi: ${order.awbNumber})`
+    : `Ekspedisi ${order.shippingMethod}`;
   const extraDiscLine =
     extraDisc > 0
-      ? `• Ekstra Privilese Hari Ini (VIP Voucher): - ${formatIDRCurrency(extraDisc)}\n`
+      ? `• *Privilese VIP Voucher:* - ${formatIDRCurrency(extraDisc)}\n`
       : '';
-  const qtySuffix = qty > 1 ? ` × ${qty} Flacon` : '';
 
-  const message =
-    `Yth. ${order.buyerName},\n\n` +
-    `Terima kasih telah mempercayakan alokasi parfum niche & koleksi eksklusif Anda kepada VORVAN.\n\n` +
-    `Berikut rincian Tagihan Resmi Privat & Pengiriman Anda:\n` +
-    `• Nomor Tagihan: #${order.invoiceId}\n` +
-    `• Flacon Parfum: ${order.house} — ${order.fragranceName} (${order.volume})${qtySuffix}\n` +
+  return (
+    `*Salam hangat dari VORVAN Private Concierge ✨*\n\n` +
+    `*Berikut adalah tautan Invoice Resmi untuk pesanan kurasi Anda:*\n` +
+    `• *No. Invoice:* #${cleanInvId}\n` +
+    `• *Klien:* ${order.buyerName}\n` +
+    `• *Koleksi:* ${order.house} — ${order.fragranceName} (${order.volume || '100ml'}) (Qty: ${qty})\n` +
+    `• *Metode Kirim:* ${shippingSummary}\n` +
     extraDiscLine +
-    `• Total Tagihan: ${formattedTotal}\n` +
-    `${shippingSummaryLine}\n\n` +
-    `Silakan klik tautan resmi berikut untuk melihat dokumen tagihan, panduan pembayaran, dan jaminan keamanan pengiriman & fisik flacon:\n` +
-    `👉 Link Tagihan Resmi: ${invoiceUrl}\n\n` +
-    `Pantau status pesanan Anda secara langsung:\n` +
-    `👉 Link Status Pesanan: ${trackUrl}\n\n` +
-    `Hormat kami,\n` +
-    `VORVAN Official Concierge\n` +
-    `Private Fragrance Curation · Direct International Archive`;
+    `• *Total Tagihan:* ${formattedTotal}\n\n` +
+    `*Silakan buka tautan di bawah ini untuk melihat rincian pesanan, mengunduh dokumen Invoice PDF, menyetujui ketentuan kurasi, serta melakukan konfirmasi pembayaran:*\n` +
+    `🔗 ${invoiceUrl}\n\n` +
+    `*Terima kasih atas kepercayaan Anda kepada VORVAN Official.*`
+  );
+}
 
+/**
+ * Generates an official luxury 1-Click WhatsApp link targeting the buyer's phone number directly
+ * (`https://wa.me/628...?text=...`) with the pre-filled VORVAN Private Concierge invoice message.
+ */
+export function buildBuyerInvoiceWhatsAppUrl(
+  order: CustomAdminOrder,
+  originOverride?: string
+): string {
+  const normalizedPhone = normalizeIndonesianPhoneNumber(order.buyerPhone || '');
+  const message = buildBuyerInvoiceWhatsAppMessage(order, originOverride);
   const phoneTarget = normalizedPhone || VORVAN_WHATSAPP_NUMBER;
   return `https://wa.me/${phoneTarget}?text=${encodeURIComponent(message)}`;
 }

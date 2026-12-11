@@ -779,16 +779,16 @@ test('Tab 1 Admin: Buyer Email, Buyer Phone, 1-Click WhatsApp URL, and Email Web
   assert.equal(decoded.invoiceId, 'INV-VRV-9011');
   assert.equal(decoded.dealPriceIDR, 4550000);
 
-  // 3. 1-Click WhatsApp URL Generation targeting buyer phone directly
+  // 3. 1-Click WhatsApp URL Generation targeting buyer phone directly (WhatsApp-First format)
   const waUrl = buildBuyerInvoiceWhatsAppUrl(orderWithContact, 'https://vorvan-official.vercel.app');
   assert.ok(waUrl.startsWith('https://wa.me/6281298765432?text='));
   const decodedMsg = decodeURIComponent(waUrl);
-  assert.ok(decodedMsg.includes('Yth. Bpk. Hendra Wijaya'));
-  assert.ok(decodedMsg.includes('#INV-VRV-9011'));
+  assert.ok(decodedMsg.includes('*Salam hangat dari VORVAN Private Concierge ✨*'));
+  assert.ok(decodedMsg.includes('*No. Invoice:* #INV-VRV-9011'));
+  assert.ok(decodedMsg.includes('*Klien:* Bpk. Hendra Wijaya'));
   assert.ok(decodedMsg.includes('Afternoon Swim'));
   assert.ok(decodedMsg.includes('Rp 4.575.000'));
-  assert.ok(decodedMsg.includes('https://vorvan-official.vercel.app/pay/INV-VRV-9011?v='));
-  assert.ok(decodedMsg.includes('https://vorvan-official.vercel.app/track/JNE881920194?v='));
+  assert.ok(decodedMsg.includes('🔗 https://vorvan-official.vercel.app/?inv=INV-VRV-9011'));
 
   // 4. Official Google Apps Script Webhook & Admin Backup Email (Anti-Spam: Clean https://vorvanofficial.com domain, zero ?v= query strings)
   assert.equal(
@@ -1013,7 +1013,7 @@ test('getVorvanBaseDomain dynamically detects preview vs custom domain (.com / .
     assert.ok(invUrl.startsWith('https://www.vorvan-perfume.com/pay/INV-VRV-DOMAIN?v='));
 
     const waUrl = buildBuyerInvoiceWhatsAppUrl(sampleOrder);
-    assert.ok(decodeURIComponent(waUrl).includes('https://www.vorvan-perfume.com/pay/INV-VRV-DOMAIN?v='));
+    assert.ok(decodeURIComponent(waUrl).includes('https://www.vorvan-perfume.com/?inv=INV-VRV-DOMAIN'));
   } finally {
     globalThis.window = originalWindow;
   }
@@ -4622,6 +4622,104 @@ test('60. Perfume bottle frames use luminous champagne spotlight, uncropped obje
   assert.ok(cardCode.includes('p-0 overflow-hidden bg-[#070605]'));
   assert.ok(modalCode.includes('p-0 rounded-xl overflow-hidden bg-[#070605]'));
 });
+
+test('61. WhatsApp-First invoice delivery, 08/+62->628 auto-formatting, optional buyer email, and collapsible backup email panels work cleanly', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const {
+    autoFormatIndonesianWhatsAppInput,
+    formatRegisteredWhatsAppDisplay,
+    buildBuyerInvoiceWhatsAppMessage,
+    buildBuyerInvoiceWhatsAppUrl,
+  } = await import('./businessRules.ts');
+  const { buildOfficialPdfInvoiceData } = await import('./officialInvoicePdf.ts');
+
+  // 1. Live input auto-formatter converts 08... and +62... cleanly while keeping mid-typing ergonomic
+  assert.equal(autoFormatIndonesianWhatsAppInput('0'), '0');
+  assert.equal(autoFormatIndonesianWhatsAppInput('+'), '+');
+  assert.equal(autoFormatIndonesianWhatsAppInput('+6'), '+6');
+  assert.equal(autoFormatIndonesianWhatsAppInput('081234567890'), '6281234567890');
+  assert.equal(autoFormatIndonesianWhatsAppInput('+6281234567890'), '6281234567890');
+  assert.equal(autoFormatIndonesianWhatsAppInput('81234567890'), '6281234567890');
+  assert.equal(formatRegisteredWhatsAppDisplay('081234567890'), '+6281234567890');
+  assert.equal(formatRegisteredWhatsAppDisplay(''), '');
+
+  // 2. WhatsApp-First message & URL format without requiring buyerEmail
+  const waOnlyOrder = {
+    invoiceId: 'INV-VRV-7741',
+    trackingId: 'INV-VRV-7741',
+    createdAt: '11 Des 2026 · 10:00 WIB',
+    buyerName: 'Ibu Clara Tanuwijaya',
+    buyerCity: 'Alamat Pengiriman (Dikonfirmasi via WhatsApp)',
+    buyerPhone: '081234567890',
+    house: 'Maison Francis Kurkdjian',
+    fragranceName: 'Baccarat Rouge 540 Extrait',
+    concentration: 'Extrait de Parfum',
+    volume: '70ml',
+    quantity: 1,
+    batchCode: 'VORVAN-ARCHIVE-MFK',
+    dealPriceIDR: 4950000,
+    retailPriceIDR: 7200000,
+    discountPct: 31,
+    extraDiscountIDR: 150000,
+    shippingCostIDR: 0,
+    shippingLabel: 'FREE VIP Insured Shipping',
+    shippingMethod: 'COD / Tatap Muka' as const,
+    awbNumber: '',
+    status: 'PENDING_PAYMENT' as const,
+  };
+
+  const waMessage = buildBuyerInvoiceWhatsAppMessage(waOnlyOrder);
+  assert.ok(waMessage.includes('*Salam hangat dari VORVAN Private Concierge ✨*'));
+  assert.ok(waMessage.includes('• *No. Invoice:* #INV-VRV-7741'));
+  assert.ok(waMessage.includes('• *Klien:* Ibu Clara Tanuwijaya'));
+  assert.ok(
+    waMessage.includes('• *Koleksi:* Maison Francis Kurkdjian — Baccarat Rouge 540 Extrait (70ml) (Qty: 1)')
+  );
+  assert.ok(waMessage.includes('• *Metode Kirim:* VIP COD (Serah Terima Tatap Muka)'));
+  assert.ok(waMessage.includes('• *Privilese VIP Voucher:* - Rp 150.000'));
+  assert.ok(waMessage.includes('• *Total Tagihan:* Rp 4.800.000'));
+  assert.ok(waMessage.includes('🔗 https://www.vorvanofficial.com/?inv=INV-VRV-7741'));
+
+  const waHref = buildBuyerInvoiceWhatsAppUrl(waOnlyOrder);
+  assert.ok(waHref.startsWith('https://wa.me/6281234567890?text='));
+
+  // 3. Official PDF data builder omits fake fallback email when buyerEmail is empty
+  const pdfDataNoEmail = buildOfficialPdfInvoiceData(waOnlyOrder);
+  assert.equal(pdfDataNoEmail.buyerEmail, '');
+  assert.equal(pdfDataNoEmail.buyerPhone, '081234567890');
+
+  // 4. Component & PDF renderer source checks for WhatsApp-First UI and hidden empty email
+  const adminModalCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'EmailGatewayModal.tsx'),
+    'utf8'
+  );
+  const invoiceViewCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'PrivateInvoiceView.tsx'),
+    'utf8'
+  );
+  const pdfModalCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'OfficialPdfInvoiceModal.tsx'),
+    'utf8'
+  );
+  const pdfUtilCode = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'utils', 'officialInvoicePdf.ts'),
+    'utf8'
+  );
+
+  assert.ok(adminModalCode.includes('Langsung buka WhatsApp otomatis setelah terbit'));
+  assert.ok(adminModalCode.includes('[ 💬 KIRIM INVOICE KE WA PEMBELI SEKARANG ↗ ]'));
+  assert.ok(adminModalCode.includes('Opsi Cadangan: Kirim via Email jika diminta klien'));
+  assert.ok(adminModalCode.includes('Salin Template Email Hitam-Emas (HTML)'));
+  assert.ok(!adminModalCode.includes('window.open'));
+
+  assert.ok(invoiceViewCode.includes('WhatsApp Klien Terdaftar:'));
+  assert.ok(invoiceViewCode.includes('data-testid="invoice-registered-whatsapp"'));
+  assert.ok(pdfModalCode.includes('WhatsApp Klien Terdaftar:'));
+  assert.ok(pdfModalCode.includes('data-testid="official-pdf-buyer-whatsapp"'));
+  assert.ok(pdfUtilCode.includes('WhatsApp Klien Terdaftar'));
+});
+
 
 
 

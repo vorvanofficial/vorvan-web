@@ -37,6 +37,7 @@ import {
   formatIDRCurrency,
   formatIdrEquivalent,
   formatLegalTimestampWIB,
+  formatRegisteredWhatsAppDisplay,
   hasValidCourierAwb,
   isCodShippingMethod,
   loadCodAgreedMap,
@@ -1219,6 +1220,36 @@ export const PrivateInvoiceView: React.FC<PrivateInvoiceViewProps> = ({
               <p className="text-base font-semibold text-white">
                 {baseInvoice.buyerName}
               </p>
+              {(formatRegisteredWhatsAppDisplay(baseInvoice.buyerPhone) ||
+                (baseInvoice.buyerPhoneMasked &&
+                  baseInvoice.buyerPhoneMasked !== 'Private VIP Client')) && (
+                <p
+                  className="text-zinc-200 font-mono-tabular"
+                  data-testid="invoice-registered-whatsapp"
+                >
+                  <span className="text-[#D8BE82]">
+                    {locale === 'ID'
+                      ? 'WhatsApp Klien Terdaftar:'
+                      : locale === 'FR'
+                      ? 'WhatsApp Client Enregistré :'
+                      : locale === 'AR'
+                      ? 'واتساب العميل المسجل:'
+                      : locale === 'ZH'
+                      ? '已登记客户 WhatsApp：'
+                      : 'Registered Client WhatsApp:'}
+                  </span>{' '}
+                  {formatRegisteredWhatsAppDisplay(baseInvoice.buyerPhone) ||
+                    baseInvoice.buyerPhoneMasked}
+                </p>
+              )}
+              {Boolean(baseInvoice.buyerEmail && baseInvoice.buyerEmail.trim()) && (
+                <p
+                  className="text-zinc-400 font-mono-tabular break-all"
+                  data-testid="invoice-registered-email"
+                >
+                  Email: {baseInvoice.buyerEmail?.trim()}
+                </p>
+              )}
               <p className="text-zinc-300">{baseInvoice.buyerCity}</p>
             </div>
 
